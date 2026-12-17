@@ -23,13 +23,12 @@ Housemates just open that link and get a read-only view that refreshes every few
 Only devices that hold your token can change anything.
 
 1. **Turn on Pages:** in this repo go to **Settings → Pages**. Under "Build and deployment" choose **Deploy from a branch**, pick **`main`** and **`/ (root)`**, then **Save**. After about a minute the link above works.
-2. **Make a token** (a key that lets *your* devices save the game here): **GitHub → your avatar → Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token**.
-   - Name: anything, e.g. `tidy-wish`. Expiration: your choice (you'll paste a new one when it runs out).
-   - Repository access: **Only select repositories** → `4zaleas/tidy-wish`
-   - Permissions → Repository permissions → **Contents: Read and write**
-   - Generate it and copy it (it starts with `github_pat_`).
-3. **Connect your devices:** open the link on your phone → **⚙️ Setup → Sharing with housemates** (at the bottom; housemates see it as "Game master login") → paste the token → **Connect**. Do the same on your computer if you want to run the game from both.
-   If you already played on a device before connecting, it asks whether to upload that game or use the one online.
+2. **Connect your phone:** open the link → **⚙️ Setup** (or tap **🔑 I'm the game master**) and follow the 3 steps there:
+   1. Tap **🔑 Make my key on GitHub**. It opens [this pre-filled page](https://github.com/settings/personal-access-tokens/new?name=Tidy+Wish&description=Lets+the+Tidy+Wish+game+save+to+4zaleas%2Ftidy-wish.+Keep+it+secret%21&expires_in=366&contents=write&target_name=4zaleas) (name, 1-year expiry and the "Contents: Read and write" permission are already set).
+      Under **Repository access** tap **Only select repositories** and pick **tidy-wish**, then **Generate token** and copy it.
+   2. Come back, tap **📋 Paste** (or long-press the box → Paste).
+   3. Tap **Connect**. If something's off, the app says exactly what to fix.
+3. **Your computer too (optional):** open the same link there and paste the same key, or make a second one the same way.
 4. **Send the link to your housemates.** That's it.
 
 Keep the token to yourself: anyone with it could change the scores. If it leaks, delete it on GitHub and make a new one.

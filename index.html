@@ -165,6 +165,11 @@ details[open]>summary::after{content:' ▴'}
 .setsec>summary{font-size:1.05rem}
 .note{background:#fbf6fb;border-radius:12px;padding:10px 12px;font-size:.85rem;border:1.5px dashed var(--line)}
 .note ol{margin:6px 0;padding-left:20px}.note li{margin:3px 0}
+.steps{display:flex;flex-direction:column;gap:12px;margin-top:12px}
+.step{display:flex;gap:10px;align-items:flex-start}
+.step .n{width:28px;height:28px;border-radius:50%;background:var(--lav);display:grid;place-items:center;font-weight:900;flex:none}
+.step ul{margin:4px 0 8px;padding-left:18px}.step li{margin:3px 0}
+a.btn{display:inline-block;text-decoration:none;color:var(--ink)}
 code{background:#f4ecf3;padding:1px 6px;border-radius:6px;font-size:.85em;word-break:break-all}
 /* toast */
 #toast{position:fixed;left:50%;bottom:calc(96px + env(safe-area-inset-bottom));transform:translateX(-50%) translateY(20px);background:var(--ink);color:#fff;padding:10px 16px;border-radius:14px;font-weight:800;font-size:.9rem;opacity:0;pointer-events:none;transition:.25s;z-index:90;max-width:90vw;text-align:center}
@@ -653,10 +658,26 @@ async function gh(c, path, opts = {}) {
   return { res, body };
 }
 const contentPath = c => `/contents/${c.path.split('/').map(encodeURIComponent).join('/')}`;
+const ghErr = (res, body, fallback) => { const e = new Error(body?.message || fallback || 'GitHub said ' + res.status); e.status = res.status; return e; };
+// Turn GitHub's answers into something a person can act on.
+function friendlyGhError(e, c) {
+  const m = e?.message || '';
+  if (e?.status === 401 || /bad credentials/i.test(m)) return 'GitHub didn\'t accept that key. Copy it again (it starts with github_pat_) and paste it here.';
+  if (e?.status === 403 && /rate limit/i.test(m)) return 'GitHub is busy. Wait a minute and try again.';
+  if (e?.status === 403) return `The key can't save to ${c.owner}/${c.repo}. Make a new key with the button above, and under “Repository access” choose “Only select repositories” → ${c.repo}.`;
+  if (e?.status === 404) return `GitHub can't find ${c.owner}/${c.repo} with this key. Check the spelling, and make sure you picked ${c.repo} under “Repository access” when making the key.`;
+  if (/failed to fetch|networkerror|load failed/i.test(m)) return 'Couldn\'t reach GitHub. Check your internet and try again.';
+  return m || 'Something went wrong. Try again.';
+}
+function tokenUrl(owner, repo) {
+  const q = new URLSearchParams({ name: 'Tidy Wish', description: `Lets the Tidy Wish game save to ${owner || 'your'}/${repo || 'tidy-wish'}. Keep it secret!`, expires_in: '366', contents: 'write' });
+  if (owner) q.set('target_name', owner);
+  return 'https://github.com/settings/personal-access-tokens/new?' + q.toString();
+}
 async function remoteRead(c) {
   const { res, body } = await gh(c, `${contentPath(c)}?ref=${encodeURIComponent(c.branch)}`);
   if (res.status === 404) return { missing: true };
-  if (!res.ok) { const e = new Error(body?.message || 'GitHub said ' + res.status); e.status = res.status; throw e; }
+  if (!res.ok) throw ghErr(res, body);
   let text;
   if (body.content) text = b64dec(body.content);
   else { const r2 = await fetch(body.download_url, { cache: 'no-store' }); text = await r2.text(); }
@@ -669,10 +690,10 @@ async function rawRead(c) {
   return { data: await res.json() };
 }
 async function createBranch(c) {
-  const { res: r1, body: repo } = await gh(c, ''); if (!r1.ok) throw new Error(repo?.message || 'Repo not found');
-  const { res: r2, body: ref } = await gh(c, `/git/ref/heads/${encodeURIComponent(repo.default_branch)}`); if (!r2.ok) throw new Error(ref?.message || 'Could not read the main branch');
+  const { res: r1, body: repo } = await gh(c, ''); if (!r1.ok) throw ghErr(r1, repo, 'Repo not found');
+  const { res: r2, body: ref } = await gh(c, `/git/ref/heads/${encodeURIComponent(repo.default_branch)}`); if (!r2.ok) throw ghErr(r2, ref, 'Could not read the main branch');
   const { res: r3, body: b3 } = await gh(c, '/git/refs', { method: 'POST', body: JSON.stringify({ ref: 'refs/heads/' + c.branch, sha: ref.object.sha }) });
-  if (!r3.ok && r3.status !== 422) throw new Error(b3?.message || 'Could not create the data branch');
+  if (!r3.ok && r3.status !== 422) throw ghErr(r3, b3, 'Could not create the data branch');
 }
 async function remoteWrite(c, data, sha, retried = false) {
   const payload = { message: 'Tidy Wish update', content: b64enc(JSON.stringify(data)), branch: c.branch };
@@ -681,7 +702,7 @@ async function remoteWrite(c, data, sha, retried = false) {
   const msg = body?.message || '';
   if (!retried && (res.status === 404 || res.status === 422) && /branch|no commit found|ref/i.test(msg)) { await createBranch(c); return remoteWrite(c, data, sha, true); }
   if (res.status === 409 || (res.status === 422 && /sha/i.test(msg))) { const e = new Error('conflict'); e.conflict = true; throw e; }
-  if (!res.ok) throw new Error(msg || 'GitHub said ' + res.status);
+  if (!res.ok) throw ghErr(res, body);
   return body.content.sha;
 }
 let pushTimer = null, pushing = false, pushAgain = false;
@@ -693,7 +714,7 @@ async function push() {
   try { sync.sha = await remoteWrite(cloudCfg(), S, sync.sha); sync.status = 'ok'; sync.err = ''; sync.syncedAt = snapshotAt; }
   catch (e) {
     if (e.conflict) await handleConflict();
-    else { sync.status = navigator.onLine === false ? 'offline' : 'error'; sync.err = e.message; }
+    else { sync.status = navigator.onLine === false ? 'offline' : 'error'; sync.err = friendlyGhError(e, cloudCfg()); }
   }
   pushing = false; renderHeader();
   if (pushAgain) { pushAgain = false; push(); }
@@ -987,14 +1008,22 @@ function viewSetup() {
   <p class="center small muted">Tidy Wish ✦ made with love for a tidier home</p>`;
 }
 function connectForm(c) {
-  return `<div class="note"><ol>
-      <li>Put <code>index.html</code> in a <b>public</b> GitHub repo and turn on <b>Settings → Pages</b>.</li>
-      <li>Create a <b>fine-grained token</b> for just that repo with <b>Contents: Read and write</b>.</li>
-      <li>Paste it below <b>only on your own devices</b>. Housemates just open the Pages link.</li></ol></div>
-    <div class="grid2"><div><label class="f">GitHub user</label><input id="gh-owner" value="${esc(c.owner)}" placeholder="your-username"></div>
-    <div><label class="f">Repo</label><input id="gh-repo" value="${esc(c.repo)}" placeholder="tidy-wish"></div></div>
-    <label class="f">Token</label><input id="gh-token" type="password" placeholder="github_pat_…" autocomplete="off">
-    <button class="btn pink" data-act="connect" style="margin-top:10px">Connect</button>`;
+  const fields = `<div class="grid2"><div><label class="f">GitHub user</label><input id="gh-owner" data-input="ghTarget" value="${esc(c.owner)}" placeholder="your-username" autocapitalize="off"></div>
+    <div><label class="f">Repo</label><input id="gh-repo" data-input="ghTarget" value="${esc(c.repo)}" placeholder="tidy-wish" autocapitalize="off"></div></div>`;
+  return `<p class="small">Connect your own phone or computer so it saves the game online. Housemates don't need this: they just open the link.</p>
+    ${target ? `<details class="small"><summary>Saving to <b>${esc(c.owner)}/${esc(c.repo)}</b> · change</summary>${fields}</details>` : fields}
+    <div class="steps">
+      <div class="step"><span class="n">1</span><div class="grow"><b>Make your key</b>
+        <p class="small muted">GitHub opens with everything filled in. You only need to:</p>
+        <ul class="small"><li>Under <b>Repository access</b>, tap <b>Only select repositories</b> and pick <b id="gh-repo-name">${esc(c.repo || 'your repo')}</b>.</li>
+          <li>Scroll down, tap <b>Generate token</b>, then tap the 📋 copy icon next to the key.</li></ul>
+        <a class="btn sky" id="gh-token-link" href="${esc(tokenUrl(c.owner, c.repo))}" target="_blank" rel="noopener">🔑 Make my key on GitHub</a>
+        <p class="small muted">If GitHub asks you to confirm your password or email first, do that and tap the button again.</p></div></div>
+      <div class="step"><span class="n">2</span><div class="grow"><b>Come back here and paste it</b>
+        <div class="row gap" style="margin-top:6px"><input id="gh-token" type="password" placeholder="github_pat_…" autocomplete="off" autocapitalize="off" spellcheck="false" class="grow"><button class="btn" data-act="pasteToken">📋 Paste</button></div></div></div>
+      <div class="step"><span class="n">3</span><div class="grow"><button class="btn big pink" data-act="connect" style="width:100%">Connect</button>
+        <p id="connect-err" class="small" style="color:#b4434d;margin:8px 0 0" role="alert"></p></div></div>
+    </div>`;
 }
 function pagesUrl() {
   if (/\.github\.io$/i.test(location.hostname)) return location.origin + location.pathname.replace(/index\.html?$/i, '');
@@ -1470,26 +1499,43 @@ const A = {
 
   /* cloud */
   connect: async (d, el) => {
-    const owner = val('gh-owner').trim(), repo = val('gh-repo').trim(), token = val('gh-token').trim();
-    if (!owner || !repo || !token) return toast('Fill in user, repo and token');
+    const errBox = $('#connect-err'); if (errBox) errBox.textContent = '';
+    const owner = val('gh-owner').trim(), repo = val('gh-repo').trim();
+    const token = val('gh-token').replace(/\s+/g, '').replace(/^["']+|["']+$/g, '');
+    const fail = msg => { if (errBox) errBox.textContent = msg; toast(msg.length > 70 ? 'Could not connect (see below)' : msg); el.disabled = false; el.textContent = 'Connect'; };
+    if (!owner || !repo) return fail('Fill in the GitHub user and repo.');
+    if (!token) return fail('Paste your key first (step 2).');
+    if (!/^(github_pat_|ghp_)/.test(token)) return fail('That doesn\'t look like a key. It should start with github_pat_. Copy it again from GitHub.');
     const c = { owner, repo, branch: DATA_BRANCH, path: DATA_PATH, token };
+    // In view-only mode this device was just showing the online game, so there's nothing of its own to keep.
+    const fresh = getMode() === 'viewer' || (!S.people.length && !Object.keys(S.days).length);
     el.disabled = true; el.textContent = 'Connecting…';
     try {
       const { res, body } = await gh(c, '');
-      if (!res.ok) throw new Error(res.status === 404 ? 'Repo not found, or the token can\'t see it' : body?.message || 'GitHub said ' + res.status);
+      if (!res.ok) throw ghErr(res, body);
       const r = await remoteRead(c);
+      // A key can often read a public repo without being allowed to save to it, so test a real save now.
+      if (r.missing) { S.updatedAt = Date.now(); sync.sha = await remoteWrite(c, S, null); sync.syncedAt = S.updatedAt; writeLocal(); }
+      else sync.sha = await remoteWrite(c, r.data, r.sha);
       cloud = c; store.setItem(LS_CLOUD, JSON.stringify(cloud));
+      sync.status = 'ok'; sync.err = '';
       const warn = body.private ? '<p class="small" style="color:#b4434d">Heads up: this repo is <b>private</b>, so housemates won\'t be able to see the board. Make it public to share.</p>' : '';
       if (r.missing) {
-        sync.sha = null; S.updatedAt = Date.now(); writeLocal(); await push();
-        openModal(`${sheetHead('Connected ✨')}<p>Your game is saved to GitHub now. Housemates can watch at:</p><p><code>${esc(pagesUrl())}</code></p>${warn}<button class="btn big pink" data-act="closeModal" style="width:100%">Yay</button>`);
+        openModal(`${sheetHead('Connected ✨')}<p>This device now saves the game online. Housemates can watch at:</p><p><code>${esc(pagesUrl())}</code></p>${warn}<button class="btn big pink" data-act="tab" data-tab="today" style="width:100%">Let's play ✨</button>`);
+      } else if (fresh) {
+        S = migrate(r.data); writeLocal(); sync.syncedAt = S.updatedAt;
+        openModal(`${sheetHead('Connected ✨')}<p>Loaded your game (${plural(S.people.length, 'player')}). This device now saves online too.</p>${warn}<button class="btn big pink" data-act="tab" data-tab="today" style="width:100%">Let's play ✨</button>`);
       } else {
-        sync.sha = r.sha; ui.remote = r.data;
+        ui.remote = r.data;
         openModal(`${sheetHead('Found a game online')}<p>There's already a game in that repo (${plural((r.data.people || []).length, 'player')}, last saved ${esc(new Date(r.data.updatedAt || 0).toLocaleString())}). Which one do you want?</p>${warn}
           <div class="row gap wrap"><button class="btn big lav" data-act="useRemote">Use the online game</button><button class="btn big" data-act="keepLocal">Replace it with this device's game</button></div>`);
       }
       render();
-    } catch (e) { toast('Could not connect: ' + e.message); el.disabled = false; el.textContent = 'Connect'; }
+    } catch (e) { fail(friendlyGhError(e, c)); }
+  },
+  pasteToken: async () => {
+    try { const t = (await navigator.clipboard.readText()).trim(); if (!t) throw new Error('empty'); $('#gh-token').value = t; toast('Pasted ✓'); }
+    catch { $('#gh-token')?.focus(); toast('Long-press the box and choose Paste'); }
   },
   useRemote: () => { S = migrate(ui.remote); ui.remote = null; writeLocal(); sync.syncedAt = S.updatedAt; sync.status = 'ok'; closeModal(); render(); toast('Loaded the online game'); },
   keepLocal: () => { ui.remote = null; S.updatedAt = Date.now(); writeLocal(); sync.syncedAt = 0; closeModal(); schedulePush(50); render(); },
@@ -1509,6 +1555,11 @@ document.addEventListener('click', e => {
   const act = el.dataset.act, fn = A[act]; if (!fn) return;
   if (ADMIN.has(act) && !isAdmin()) return toast('👀 View only');
   fn(el.dataset, el, e);
+});
+document.addEventListener('input', e => {
+  if (e.target.dataset?.input !== 'ghTarget') return;
+  const link = $('#gh-token-link'); if (link) link.href = tokenUrl(val('gh-owner').trim(), val('gh-repo').trim());
+  const nm = $('#gh-repo-name'); if (nm) nm.textContent = val('gh-repo').trim() || 'your repo';
 });
 document.addEventListener('change', e => { const el = e.target.closest('[data-change]'); if (el) C[el.dataset.change]?.(el, e); });
 document.addEventListener('toggle', e => { const s = e.target.dataset?.sec; if (s) ui.setupOpen[s] = e.target.open; }, true);

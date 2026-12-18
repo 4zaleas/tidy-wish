@@ -1,15 +1,16 @@
 # Tidy Wish ✦
 
-A pastel chore lottery and gacha game for a shared home, all in one file: `index.html`.
+A pastel chore lottery and points shop for a shared home, all in one file: `index.html`.
 
-- **Draw tasks**: tick the chores for the day, spin the lottery, and everyone gets tasks. Nobody gets more than 8 points of assigned tasks a day. Leftovers and ⭐ special bounties go to "Up for grabs" for anyone who wants extra points.
+- **Draw tasks**: tick the chores for the day, spin the lottery, and everyone gets tasks at random. Nobody gets more than 8 points of assigned tasks a day. Whatever doesn't fit goes to "Up for grabs" for anyone who wants extra points.
+- **Task points follow effort**: everyday tasks are 1–5 points (watering the plants is 1, washing all the dishes is 5).
+- **⭐ Special tasks**: big jobs like deep cleaning the oven are worth 6–8 points. Two new ones appear every Monday for anyone to grab, on top of the daily 8. You can add or remove them by hand. Unfinished ones vanish when the week ends.
 - **Only the game master ticks tasks off.** Everyone else can only look.
-- **Wish (gacha)**: 10 points = 1 wish. The odds work like Genshin's: violet (super rare) is 0.6% per wish, chances start climbing at wish 74, and wish 90 is guaranteed. Rare (red) is guaranteed at least once every 10 wishes. Wishing unlocks after 2 "good days" (at least 80% of assigned tasks done) in the last 7 days.
-- **Stardust shop**: every wish drops stardust, and you can turn unwanted rewards into stardust. Spend it on a normal or rare reward of your choice. Violet rewards are gacha-only.
-- **Rewards run out**: each reward can have stock that refills weekly or monthly, or never. Won rewards expire (after 7 days, at the end of the week, etc.).
+- **Points shop**: spend points on rewards. Each one has a price: small treats under 25 points are blue, bigger ones are red, and the super special ones (100+, mostly things that cost money) are violet. The shop opens after 2 "good days" (at least 80% of assigned tasks done) in the last 7 days.
+- **Rewards run out**: each reward can have stock that refills weekly or monthly, or never. Bought rewards expire (after 7 days, at the end of the week, etc.).
 - **Leaderboard** (today / this week / all time), weekly MVPs, automatic badges, and special badges you hand out yourself.
 
-Everything (tasks, points, rewards, stock, odds, rules) can be edited in the **Setup** tab.
+Everything (housemates, tasks and their points, rewards and their prices, stock, rules) can be edited in the **Setup** tab. Rewards can also be added from the **Shop** tab.
 
 ## Using it on just your phone
 

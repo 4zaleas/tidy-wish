@@ -2,14 +2,14 @@
 
 A pastel chore lottery and points shop for a shared home, all in one file: `index.html`.
 
-- **Draw or assign tasks**: tick the chores for the day and spin the lottery (nobody gets more than 8 points of tasks a day; whatever doesn't fit goes to "Up for grabs"), or hand out tasks yourself with **✋ Assign tasks**. You can also add a task straight to Up for grabs. **＋ New task** (on Today, and at the top of Setup) adds a task to the list and can put it on the board right away.
+- **Draw or assign tasks**: tick the chores for the day and spin the lottery (nobody gets more than 15 points of tasks a day; you can change this in Setup; whatever doesn't fit goes to "Up for grabs"), or hand out tasks yourself with **✋ Assign tasks**. You can also add a task straight to Up for grabs. **＋ New task** (on Today, and at the top of Setup) adds a task to the list and can put it on the board right away.
 - **Tasks by room**: kitchen, dining room, living room, bedroom, study room, library, bathroom, hallway, plus laundry, errands and 📋 inventory checks (fridge, freezer, pantry, bathroom supplies, cleaning products and more, 2 points each). Everyday tasks are worth 1–5 points.
 - **🔁 Every-day tasks**: routine jobs like feeding the cats or watering the plants aren't in the lottery. They show up every day for whoever does them, 1 point each.
-- **⭐ Special tasks**: big jobs worth 6–8 points, up for grabs on top of the daily 8. Each one comes back every week or every month (or only when you put it up).
+- **⭐ Special tasks**: big jobs worth 6–8 points, up for grabs on top of the daily 15. Whoever taps **🙋 Grab** gets it on their own list, until the end of its week or month. Each one comes back every week or every month (or only when you put it up).
 - **💪 Personal challenges**: "Exercise for one hour", "Drink 2.5 L of water" and so on. Anyone can tick them every day for a tiny bonus (1 point).
-- **Housemates tick their own tasks** on their own phone with a little animation. Every tick goes to the game master's **To review** queue: approve it, or ↩ reopen it, which takes the points back.
+- **Housemates tick their own tasks** on their own phone with a little animation. Every tick (tasks, every-day tasks, specials, challenges) goes to the game master's **To review** queue, and the points are only added once it's approved ✓. ↩ Reopen puts it back on their list. Things the game master ticks count straight away.
 - **Swaps**: swapping with a housemate is free (they get a request and say yes or no), and so is taking a task worth the same or more from Up for grabs. Letting a task go, or taking a smaller one, has a wait: small tasks once every 2 days, big ones (4+ pts) once every 4 days.
-- **Points shop** with almost 80 rewards, from picking the house music (4 pts) to a free day with no tasks (1000 pts). Small treats under 30 points are blue, bigger ones red, super special ones (150+) violet. Free time costs about 3 points per 10 minutes.
+- **Points shop** with almost 80 rewards (each name at the top shows that person's points), from picking the house music (5 pts) to a free day with no tasks (1000 pts). Small treats under 30 points are blue, bigger ones red, super special ones (150+) violet. Free time costs about 3 points per 10 minutes.
 - **Shop lock**: your shop closes for a day after a day where you did less than 80% of your assigned tasks (ticked tasks waiting for review count).
 - **Rewards run out**: stock refills weekly or monthly (or never), and bought rewards expire.
 - **Leaderboard** (today / this week / all time), weekly MVPs, 35 automatic badges, and special badges you hand out yourself.

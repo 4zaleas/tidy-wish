@@ -66,6 +66,7 @@ a.btn{display:inline-block;text-decoration:none;color:var(--ink)}
 .chip small{color:var(--muted);font-weight:700}
 .chip.on{background:var(--pc,var(--pink));border-color:transparent;box-shadow:inset 0 0 0 2px rgba(75,64,98,.14)}
 .pill{display:inline-block;background:var(--butter);border-radius:999px;padding:2px 10px;font-size:.75rem;font-weight:800;border:0}
+.pill.lockpill{background:transparent;border:1.5px dashed var(--line);color:var(--muted);cursor:pointer}.pill.lockpill.on{background:var(--sage);border-style:solid;color:var(--ink)}
 .tag{display:inline-block;border-radius:999px;padding:1px 9px;font-size:.74rem;font-weight:800;white-space:nowrap}
 .t-common{background:var(--c-common-bg);color:var(--c-common-d)}
 .t-rare{background:var(--c-rare-bg);color:var(--c-rare-d)}
@@ -275,7 +276,7 @@ html[data-theme=dark]{color-scheme:dark;
 [data-theme=dark] .tabs button.dot span::after{border-color:var(--bg)}
 [data-theme=dark] .cheer b{text-shadow:0 2px 0 #000,0 0 8px rgba(0,0,0,.7)}
 .chip.done{background:var(--sage);border-color:transparent}
-.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.tiles.two{grid-template-columns:1fr 1fr}
+.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}.tiles .btn.tile{font-size:.82rem;padding:10px 4px}.tiles.two{grid-template-columns:1fr 1fr}
 .btn.tile{display:flex;flex-direction:column;align-items:center;gap:3px;padding:10px 6px;border-radius:18px;font-size:.92rem;line-height:1.15}
 .btn.tile span{font-size:1.45rem;line-height:1}
 @media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;animation-iteration-count:1!important;transition:none!important}}
@@ -495,6 +496,21 @@ const DEFAULT_REWARDS = [
   ["🎒", "Free day out: no tasks, go out for the day (pick a day this week)", 800, 1, "month", "week", "freeday"],
   ["🚗", "A trip somewhere in the country with someone", 900, 1, "month", "30d"],
   ["🌴", "Free day: no tasks on a day you pick (this week)", 1000, 1, "month", "week", "freeday"],
+  // added in v9
+  ["🤸", "Exercise with someone for 15 minutes", 8, 3, "week", "7d"],
+  ["🏃", "Exercise with someone for 30 minutes", 12, 3, "week", "7d"],
+  ["🧩", "Solve a puzzle, alone or together", 20, 2, "week", "7d"],
+  ["🖍️", "Colour something together with someone (half each)", 25, 2, "week", "7d"],
+  ["🍝", "Cook a meal together with someone", 25, 1, "week", "7d"],
+  ["🎞️", "We all watch a documentary of your choice", 30, 1, "week", "7d"],
+  ["🥐", "Bake something together with someone", 35, 2, "month", "14d"],
+  ["💌", "Ask someone to write you a heartfelt letter", 40, 2, "month", "14d"],
+  ["🍓", "Smoothies for everyone, and you pick the flavours", 45, 1, "week", "7d"],
+  ["🌈", "Clay or play dough, for you or for someone else", 50, 1, "month", "14d"],
+  ["🍪", "Cookie swap: you bake some cookies, and someone bakes some for you!", 60, 2, "month", "14d"],
+  ["⏰", "You pick what time the whole house wakes up, on a day of your choice", 100, 1, "month", "30d"],
+  ["🏰", "Build a blanket fort and throw a pyjama party!", 250, 1, "month", "30d"],
+  ["🌼", "A trip with someone to pick flowers, mushrooms or seashells", 300, 1, "month", "30d"],
 ];
 // Names from the first (gacha) version, so an upgrade can tell starter content from things the house added.
 const V1_TASKS = ['Wash the dishes', 'Dry & put away the dishes', 'Wipe counters & stove', 'Clean the microwave', 'Clean out the fridge', 'Cook lunch', 'Cook dinner', 'Take out trash & recycling', 'Clean the tub', 'Clean the shower head', 'Clean the toilet', 'Clean the sink & mirror', 'Mop the bathroom floor', 'Laundry: wash & hang one load', 'Fold & put away laundry', 'Change the bed sheets', 'Iron clothes', 'Mop the floor of ONE room', 'Vacuum / sweep ONE room', 'Dust ONE room', 'Tidy the living room', 'Clean the windows of ONE room', 'Water the plants', 'Grocery run', 'Restock the snack bag'];
@@ -588,7 +604,7 @@ const mkReward = ([emoji, name, cost, stock, refill, expiry, kind = 'normal', mi
   ({ id: uid(), emoji, name, cost, stock, refill, expiry, kind, ...(mins ? { mins } : {}), ...(stock != null && !house ? { each: true } : {}), on: true, left: stock, period: null });
 function defaultState() {
   return {
-    v: 8, updatedAt: 0, settings: defaultSettings(), people: [],
+    v: 9, updatedAt: 0, settings: defaultSettings(), people: [],
     tasks: DEFAULT_TASKS.map(([cat, name, pts, mode = 'draw']) => ({ id: uid(), cat, name, pts, mode })),
     rewards: DEFAULT_REWARDS.map(mkReward),
     days: {}, specials: [], spawnLog: {}, drawPicks: [], requests: [], processed: [], items: [], log: [],
@@ -613,6 +629,7 @@ function migrate(d) {
   if (v < 6) upgradeToV6(s);
   if (v < 7) upgradeToV7(s);
   if (v < 8) upgradeToV8(s);
+  if (v < 9) upgradeToV9(s);
   return s;
 }
 // Version 1 was a gacha. Bring in the priced shop,
@@ -664,6 +681,15 @@ function upgradeToV4(s, b) {
 // v7: fair limits in the shop. Rewards get a limit for each person (unlimited naps are over), shared evenings and
 // group outings stay one for the whole house, and prices are balanced (free time costs a bit more).
 // Matched by name; rewards you made yourself are left alone.
+// v9: 14 new rewards (documentary night, heartfelt letter, blanket fort…), unless a reward with that name is there already.
+const V9_REWARDS = ['Exercise with someone for 15 minutes', 'Exercise with someone for 30 minutes', 'Solve a puzzle, alone or together',
+  'Colour something together with someone (half each)', 'Cook a meal together with someone', 'Bake something together with someone', 'We all watch a documentary of your choice', 'Ask someone to write you a heartfelt letter',
+  'Smoothies for everyone, and you pick the flavours', 'Clay or play dough, for you or for someone else', 'Cookie swap: you bake some cookies, and someone bakes some for you!',
+  'You pick what time the whole house wakes up, on a day of your choice', 'Build a blanket fort and throw a pyjama party!', 'A trip with someone to pick flowers, mushrooms or seashells'];
+function upgradeToV9(s) {
+  for (const a of DEFAULT_REWARDS) if (V9_REWARDS.includes(a[1]) && !s.rewards.some(r => r.name === a[1])) s.rewards.push(mkReward(a));
+  s.v = 9;
+}
 // v8: every reward limit counts for each person, shared evenings and group outings too.
 // The house music reward someone limited to 3 that never came back is now 3 per person a week.
 // "Skip one task of your choice" is gone from the shop (things already bought stay).
@@ -814,7 +840,7 @@ const colorPicker = (id, cur) => `<div class="swatches" id="${id}">${PERSON_COLO
 
 // Is this person's day "good" (enough of their assigned tasks done)? null = no assigned tasks that day.
 function dayInfo(pid, k) {
-  const day = S.days[k]; if (!day) return null;
+  const day = S.days[k]; if (!day || day.noLock) return null; // 🔓 the game master switched the lock off for that day
   if (day.free?.[pid]) return { free: true, good: true, pct: 100, done: 0, total: 0 };
   const auto = day.tasks.filter(t => t.who === pid && t.kind === 'auto' && t.status !== 'excused');
   if (!auto.length) return null;
@@ -1565,9 +1591,9 @@ function viewToday() {
   const isToday = k === todayKey(), admin = isAdmin(), mid = isPlayer() ? me() : null;
   let h = `<section class="card daynav">
       <button class="icon" data-act="day" data-d="-1" aria-label="Previous day">◀</button>
-      <div><div class="dname">${esc(fmtDay(k))}</div>${isToday ? '<span class="pill">Today</span>' : '<button class="pill" data-act="dayToday">↩ Back to today</button>'}</div>
+      <div><div class="dname">${esc(fmtDay(k))}</div>${isToday ? '<span class="pill">Today</span>' : '<button class="pill" data-act="dayToday">↩ Back to today</button>'}${lockPill(k, day)}</div>
       <button class="icon" data-act="day" data-d="1" aria-label="Next day">▶</button></section>`;
-  if (admin) h += `<div class="tiles"><button class="btn tile pink" data-act="openDraw"><span>🎱</span>Draw tasks</button><button class="btn tile" data-act="openAssign"><span>✋</span>Assign tasks</button><button class="btn tile sky" data-act="newTask"><span>＋</span>New task</button></div>`;
+  if (admin) h += `<div class="tiles"><button class="btn tile pink" data-act="openDraw"><span>🎱</span>Draw tasks</button><button class="btn tile" data-act="openAssign"><span>✋</span>Assign tasks</button><button class="btn tile sky" data-act="newTask"><span>＋</span>New task</button><button class="btn tile sage" data-act="givePts"><span>✨</span>Give points</button></div>`;
   if (admin) h += reviewSection();
   if (admin && getMode() === 'cloud' && store.getItem(LS_PHONEHINT) !== 'off') h += phonesCard();
   if (getMode() === 'viewer') h += `<section class="card small">👀 <b>You're just watching.</b> To tick off your own tasks, ask the game master for <b>your own link</b> and open it on your phone. What you tick goes to them for a quick check.</section>`;
@@ -1581,6 +1607,12 @@ function viewToday() {
   h += challengesSection(k, day);
   h += specialsSection(k);
   return h;
+}
+// 🔓 The game master can switch the shop lock off for a day (say, a day nobody plays). Days with no tasks never lock it anyway.
+function lockPill(k, day) {
+  if (!(S.settings.lockDays > 0)) return '';
+  if (isAdmin()) return ` <button class="pill lockpill ${day.noLock ? 'on' : ''}" data-act="toggleNoLock" aria-pressed="${!!day.noLock}">${day.noLock ? '🔓 No shop lock' : '🔒 Shop lock on'}</button>`;
+  return day.noLock ? ' <span class="pill lockpill on">🔓 No shop lock</span>' : '';
 }
 // Game master, online: get everyone's phone linked so they can tick off their own tasks.
 function phonesCard() {
@@ -1909,7 +1941,7 @@ function rulesCard() {
     <li>🙋 Want more? Grab tasks from 🫧 Up for grabs, 🔁 Every day and ⭐ Special tasks. They go on your own list, and work the same way: tick, check, points. 💪 Personal challenges are tiny bonuses.</li>
     <li>🤝 Swapping with a housemate is free: ask, and they say yes or no. Taking a task worth the same or more from Up for grabs is free too.</li>
     <li>🫳 Letting go of an assigned task (or taking a smaller one): small tasks once every ${plural(st.swapSmallDays, 'day')}, big ones (${st.bigFrom}+ pts) once every ${plural(st.swapBigDays, 'day')}.</li>
-    ${st.lockDays > 0 ? `<li>🔒 Your shop closes for ${plural(st.lockDays, 'day')} after a day where you did less than ${st.goodPct}% of your assigned tasks.</li>` : ''}
+    ${st.lockDays > 0 ? `<li>🔒 Your shop closes for ${plural(st.lockDays, 'day')} after a day where you did less than ${st.goodPct}% of your assigned tasks. Days with no assigned tasks, or that the game master marks 🔓, never close it.</li>` : ''}
   </ul></section>`;
 }
 function testBar() {
@@ -2166,6 +2198,21 @@ function personEditModal(id) {
     <div class="row gap wrap" style="margin-top:16px"><button class="btn big pink" data-act="savePerson" data-id="${p.id}">Save</button><button class="btn danger" data-act="removePerson" data-id="${p.id}">👋 Remove</button></div>
     <p class="small muted">Removing keeps their points and history, so you can bring them back from Setup.</p>`);
 }
+// ✨ Something they did that wasn't on the board: it goes on their card as a done task, so it counts like any other.
+function givePtsModal(pid = ui.give?.pid) {
+  ui.give = { pid: pid || null, name: ui.give?.name || '', pts: ui.give?.pts || 2 };
+  const g = ui.give, p = g.pid && person(g.pid);
+  openModal(`${sheetHead('✨ Give points')}
+    <p class="small muted" style="margin-top:0">For something someone did that wasn't on the board. It goes on their card for ${esc(fmtShort(ui.date))} as a done task, so it counts on the leaderboard and for badges too.</p>
+    <label class="f">Who?</label>
+    <div class="chips wrap">${activePeople().map(x => `<button class="chip ${g.pid === x.id ? 'on' : ''}" style="--pc:${esc(x.color)}" data-act="gpWho" data-id="${x.id}">${esc(x.emoji)} ${esc(x.name)}</button>`).join('')}</div>
+    <label class="f">What did they do?</label><input id="gp-name" maxlength="60" value="${esc(g.name)}" placeholder="e.g. Fixed the wobbly chair" data-input="gpName">
+    <label class="f">Points</label>
+    <div class="row gap"><span class="stepper"><button class="icon" data-act="gpPts" data-d="-1" ${g.pts <= 1 ? 'disabled' : ''} aria-label="Fewer points">−</button><span class="pts" style="font-size:1.1rem">${g.pts}</span><button class="icon" data-act="gpPts" data-d="1" ${g.pts >= 20 ? 'disabled' : ''} aria-label="More points">+</button></span>
+      <span class="small muted">1 = a couple of minutes · 3 = 20–30 min · 5 = the hardest everyday jobs</span></div>
+    <button class="btn big pink" data-act="givePtsGo" style="width:100%;margin-top:14px" ${p ? '' : 'disabled'}>${p ? `Give ${esc(p.name)} +${g.pts} pts` : 'Pick who first'}</button>
+    <p class="small muted" style="margin:10px 0 0">${p ? `To take points away, or add some that don't count as a task: <button class="pill" data-act="adjustPerson" data-id="${p.id}">± Adjust ${esc(p.name)}'s points</button>` : 'To take points away, use ± in ⚙️ Setup → Housemates.'}</p>`, '', true);
+}
 function adjustModal(id) {
   const p = person(id);
   openModal(`${sheetHead('± Adjust ' + esc(p.name))}
@@ -2281,7 +2328,7 @@ function afterDone(t, k) {
 const ADMIN = new Set(['openDraw', 'openAssign', 'openAssignFor', 'asTo', 'asKind', 'asAdd', 'asDel', 'assignGo', 'toggleTask', 'claimTask', 'claimFor', 'taskMenu', 'moveTask', 'excuseTask', 'delTask', 'dayTaskPts', 'personDayMenu', 'toggleFree',
   'toggleSpecial', 'claimSpecial', 'claimSpecialFor', 'specialMenu', 'despawnSpecial', 'spawnSpecial', 'spawnSpecialGo', 'spawnCustom',
   'refundItem', 'addPerson', 'quickAdd', 'addPeopleSave', 'removePerson', 'undoRemove', 'deletePerson', 'deletePersonGo', 'editPerson', 'savePerson', 'restorePerson',
-  'adjustPerson', 'saveAdjust', 'badgePerson', 'saveBadge', 'delBadge', 'editTpl', 'saveTpl', 'delTpl', 'tplPts', 'newTask', 'editReward', 'saveReward', 'delReward', 'restockAll', 'saveRules', 'termsPreview',
+  'adjustPerson', 'saveAdjust', 'badgePerson', 'saveBadge', 'delBadge', 'editTpl', 'saveTpl', 'delTpl', 'tplPts', 'newTask', 'editReward', 'saveReward', 'delReward', 'restockAll', 'saveRules', 'termsPreview', 'toggleNoLock', 'givePts', 'givePtsFor', 'gpWho', 'gpPts', 'givePtsGo',
   'exportData', 'importData', 'resetAll', 'resetConfirm', 'restoreGo', 'setPin', 'clearPin', 'drawSpin', 'drawConfirm',
   'letGo', 'swapPick', 'swapGo', 'undoExchange', 'drawCat', 'drawClear', 'undoTpl', 'spawnPer',
   'rvOk', 'rvReopen', 'rvAll', 'invite', 'copyInvite', 'shareInvite', 'saveInviteKey', 'clearInviteKey']);
@@ -2351,6 +2398,17 @@ const A = {
     closeModal(); save(); toast(`${name} deleted`);
   },
   adjustPerson: d => adjustModal(d.id),
+  givePts: () => { ui.give = null; givePtsModal(); },
+  givePtsFor: d => { ui.give = null; givePtsModal(d.id); },
+  gpWho: d => givePtsModal(d.id),
+  gpPts: d => { ui.give.pts = clamp(ui.give.pts + int(d.d), 1, 20); givePtsModal(); },
+  givePtsGo: () => {
+    const g = ui.give, p = g && person(g.pid); if (!p) return;
+    const name = val('gp-name').trim() || 'Something extra';
+    const t = { ...mkTask({ name, pts: g.pts, cat: 'One-off', who: p.id }), kind: 'extra', src: 'gm' };
+    getDay(ui.date).tasks.push(t); setDone(t, true, { day: ui.date });
+    ui.give = null; closeModal(); save(); cheer(g.pts, '✨'); toast(`+${g.pts} pts for ${p.name} ✨`);
+  },
   saveAdjust: d => {
     const p = person(d.id), dp = int(val('adj-pts')), why = val('adj-why').trim();
     if (!dp) return closeModal();
@@ -2503,10 +2561,15 @@ const A = {
   personDayMenu: d => {
     const p = person(d.id), free = !!S.days[ui.date]?.free?.[p.id];
     openModal(`${sheetHead(esc(p.emoji + ' ' + p.name))}<p class="small muted" style="margin-top:0">${esc(fmtDay(ui.date))}</p>
-      <div class="row gap wrap"><button class="btn sky" data-act="openAssignFor" data-id="${p.id}">✋ Assign tasks to ${esc(p.name)}</button>
+      <div class="row gap wrap"><button class="btn sage" data-act="givePtsFor" data-id="${p.id}">✨ Give ${esc(p.name)} points</button><button class="btn sky" data-act="openAssignFor" data-id="${p.id}">✋ Assign tasks to ${esc(p.name)}</button>
       <button class="btn ${free ? '' : 'sage'}" data-act="toggleFree" data-id="${p.id}">${free ? 'Cancel free day' : '🌴 Make it a free day'}</button></div>
       <p class="small muted">A free day counts as a good day. Their unfinished assigned tasks go to “up for grabs”.</p>
       <div class="row gap wrap" style="margin-top:14px;padding-top:12px;border-top:1px dashed var(--line)"><button class="btn" data-act="editPerson" data-id="${p.id}">✏️ Edit name, icon, colour</button><button class="btn danger" data-act="removePerson" data-id="${p.id}">👋 Remove ${esc(p.name)}</button></div>`);
+  },
+  toggleNoLock: () => {
+    const day = getDay(ui.date); day.noLock = !day.noLock; if (!day.noLock) delete day.noLock;
+    log(null, day.noLock ? `no shop lock for ${fmtShort(ui.date)} 🔓` : `the shop lock is back on for ${fmtShort(ui.date)}`, '🔓');
+    save(); toast(day.noLock ? `🔓 ${fmtShort(ui.date)} won't close anyone's shop` : `🔒 ${fmtShort(ui.date)} counts for the shop lock again`);
   },
   toggleFree: d => {
     const day = getDay(ui.date); day.free ||= {};
@@ -2862,6 +2925,7 @@ const I = { // input handlers
     if (!c.dataset.touched) { c.value = freeTimePrice(m); I.rwEffort(); }
   },
   rwTouch: el => { el.dataset.touched = '1'; I.rwEffort(); },
+  gpName: el => { if (ui.give) ui.give.name = el.value; },
   rwEffort: () => { const e = $('#rw-eff'); if (e) e.textContent = effortText(Math.max(1, int(val('rw-c'), 1))); },
 };
 

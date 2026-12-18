@@ -124,6 +124,10 @@ input[type=checkbox]{width:22px;height:22px;accent-color:var(--pink-d);flex:none
 .emojis button.on{background:var(--lav);border-color:transparent;box-shadow:inset 0 0 0 2px rgba(75,64,98,.15)}
 .stepper{display:flex;align-items:center;gap:4px;flex:none}
 .stepper .pts{min-width:30px;text-align:center}
+.sheet.still{animation:none}
+details.grp{margin-top:10px;border-top:1.5px solid var(--line);padding-top:8px}
+details.grp>summary{font-size:.98rem}
+.subh{display:flex;justify-content:space-between;align-items:center}
 /* shop */
 .wallet .bal{font-weight:900;font-size:1.9rem;line-height:1;text-align:right}
 .wallet .bal small{display:block;font-size:.68rem;color:var(--muted);font-weight:800}
@@ -267,32 +271,61 @@ const PERSON_COLORS = ['#f7c6d3', '#c3dbf6', '#d3e8c9', '#fbd9bd', '#dccdf5', '#
 const PERSON_EMOJI = ['🐰', '🐻', '🐱', '🦊', '🐸', '🐼', '🐥', '🦄', '🐨', '🐯', '🐶', '🐹', '🐧', '🦉', '🐙', '🦖', '🌸', '🍓', '🌙', '⭐'];
 const EXPIRY = { '7d': '7 days', '14d': '14 days', '30d': '30 days', week: 'End of this week', never: 'Never' };
 const REFILL = { none: 'Never (runs out)', week: 'Every week', month: 'Every month' };
-const KINDS = { normal: 'Normal reward', freeday: 'Free day (pick a day off)' };
+const KINDS = { normal: 'Normal reward', time: '⏱️ Free time (minutes)', freeday: '🌴 Free day (pick a day off)', swappass: '🎟️ Swap pass (skip the swap wait once)' };
+// How a task comes up. Lottery tasks are drawn at random under the daily cap; the rest are up for grabs.
+const MODES = {
+  draw: '🎱 In the daily lottery',
+  daily: '🔁 Every day, up for grabs (not in the lottery)',
+  week: '⭐ Special: every week, up for grabs',
+  month: '⭐ Special: every month, up for grabs',
+  manual: '⭐ Special: only when I put it up',
+};
+const SPECIAL_MODES = ['week', 'month', 'manual'];
+const isSpecialMode = m => SPECIAL_MODES.includes(m);
+const ptsRange = m => isSpecialMode(m) ? [SPECIAL_MIN, SPECIAL_MAX] : [1, MAX_NORMAL];
+const ROOMS = { Kitchen: '🍳', 'Dining room': '🍽️', 'Living room': '🛋️', Bedroom: '🛏️', 'Study room': '💻', Library: '📚', Bathroom: '🪥', Hallway: '🚪', Laundry: '🧺', Errands: '🛒', Cats: '🐈', Plants: '🪴', 'Whole house': '🏠' };
+const roomLabel = c => (ROOMS[c] ? ROOMS[c] + ' ' : '') + c;
+const roomOrder = c => { const i = Object.keys(ROOMS).indexOf(c); return i < 0 ? 99 : i; };
+const byRoom = list => Object.entries(groupBy(list, t => t.cat || 'Other')).sort((a, b) => roomOrder(a[0]) - roomOrder(b[0]) || a[0].localeCompare(b[0]));
 
-// Points = effort. Normal tasks 1–5 (roughly: 1 a couple of minutes, 2 ~10 min, 3 ~20–30 min,
-// 4 a long or gross job, 5 the hardest everyday jobs). Weekly ⭐ specials are 6–8.
-// [category, name, points, special?]
+// Points = effort. Everyday tasks 1–5 (1 = a couple of minutes, 2 = about 10 min, 3 = 20–30 min,
+// 4 = long or gross, 5 = the hardest everyday jobs). ⭐ Specials (weekly/monthly big jobs) are 6–8.
+// [room, name, points, how it comes up (default: lottery)]
 const DEFAULT_TASKS = [
-  ['Kitchen', 'Wash all the dishes', 5], ['Kitchen', 'Cook dinner', 5], ['Kitchen', 'Cook lunch', 4],
-  ['Kitchen', 'Wipe the counters & stove', 2], ['Kitchen', 'Clean the microwave', 2],
-  ['Kitchen', 'Put away the clean dishes', 1], ['Kitchen', 'Wipe the dining table', 1], ['Kitchen', 'Take out the trash & recycling', 1],
+  ['Kitchen', 'Wash all the dishes', 5], ['Kitchen', 'Cook dinner', 5], ['Kitchen', 'Cook lunch', 4], ['Kitchen', 'Mop the kitchen floor', 3],
+  ['Kitchen', 'Wipe the counters & stove', 2], ['Kitchen', 'Clean the microwave', 2], ['Kitchen', 'Throw out expired food (fridge & pantry)', 2],
+  ['Kitchen', 'Sweep the kitchen floor', 1], ['Kitchen', 'Put away the clean dishes', 1], ['Kitchen', 'Take out the trash & recycling', 1],
+  ['Dining room', 'Mop the dining room floor', 2], ['Dining room', 'Vacuum the dining room', 1], ['Dining room', 'Wipe the dining table', 1], ['Dining room', 'Dust the dining room', 1],
+  ['Living room', 'Mop the living room floor', 3], ['Living room', 'Tidy the living room', 2], ['Living room', 'Vacuum the living room', 2],
+  ['Living room', 'Dust the living room', 2], ['Living room', 'Tidy up the cables (TV & sofa)', 2],
+  ['Bedroom', 'Change the bed sheets', 2], ['Bedroom', 'Mop the bedroom floor', 2], ['Bedroom', 'Vacuum the bedroom (and under the bed)', 2],
+  ['Bedroom', 'Dust the bedroom', 1], ['Bedroom', 'Tidy up the cables (bedroom)', 1],
+  ['Study room', 'Mop the study floor', 2], ['Study room', 'Tidy up the cables (desk & computer)', 2], ['Study room', 'Vacuum the study', 1], ['Study room', 'Dust the study', 1],
+  ['Library', 'Dust the bookshelves', 3], ['Library', 'Mop the library floor', 2], ['Library', 'Vacuum the library', 1],
   ['Bathroom', 'Clean the tub', 4], ['Bathroom', 'Clean the shower (walls & screen)', 4], ['Bathroom', 'Clean the toilet', 3],
-  ['Bathroom', 'Descale the shower head', 2], ['Bathroom', 'Clean the bathroom sink', 2], ['Bathroom', 'Mop the bathroom floor', 2], ['Bathroom', 'Clean ONE mirror', 1],
-  ['Laundry', 'Laundry: wash & hang one load', 3], ['Laundry', 'Iron clothes (one load)', 3],
-  ['Laundry', 'Fold & put away one load', 2], ['Laundry', 'Change the bed sheets', 2],
-  ['Floors', 'Mop the floor of ONE room', 3], ['Floors', 'Vacuum or sweep ONE room', 2],
-  ['Home', 'Big weekly grocery shop', 5], ['Home', 'Quick grocery run', 3], ['Home', 'Clean the windows of ONE room', 3],
-  ['Home', 'Tidy the living room', 2], ['Home', 'Dust ONE room', 2], ['Home', 'Water the plants', 1],
-  ['Special', 'Deep clean the oven', 8, true],
-  ['Special', 'Clean the extractor hood & filter', 7, true], ['Special', 'Deep clean the bathroom (tiles & grout)', 7, true],
-  ['Special', 'Clean ALL the windows', 7, true], ['Special', 'Clean behind & under the appliances', 7, true],
-  ['Special', 'Empty & clean the fridge', 6, true], ['Special', 'Defrost the freezer', 6, true],
-  ['Special', 'Wipe all kitchen cabinets, inside & out', 6, true], ['Special', 'Sort the pantry & toss expired food', 6, true],
-  ['Special', 'Wash the curtains & cushion covers', 6, true],
+  ['Bathroom', 'Clean the bathroom sink', 2], ['Bathroom', 'Mop the bathroom floor', 2], ['Bathroom', 'Descale the shower head', 2],
+  ['Bathroom', 'Throw out expired products (bathroom)', 1], ['Bathroom', 'Clean the bathroom mirror', 1],
+  ['Hallway', 'Mop the hallway floor', 2], ['Hallway', 'Vacuum or sweep the hallway', 1], ['Hallway', 'Tidy the shoes & coats', 1],
+  ['Laundry', 'Laundry: wash & hang one load', 3], ['Laundry', 'Iron clothes (one load)', 3], ['Laundry', 'Fold & put away one load', 2],
+  ['Errands', 'Big weekly grocery shop', 5], ['Errands', 'Quick grocery run', 3],
+  ['Cats', 'Feed the cats', 1, 'daily'], ['Cats', 'Change the cats\' water', 1, 'daily'], ['Cats', 'Brush the cats', 1, 'daily'],
+  ['Cats', 'Cat wellness: eye drops', 1, 'daily'], ['Cats', 'Scoop the litter box', 1, 'daily'], ['Plants', 'Water the plants', 1, 'daily'],
+  ['Kitchen', 'Clear out & clean the fridge', 6, 'week'], ['Cats', 'Full litter change & scrub the boxes', 6, 'week'],
+  ['Kitchen', 'Deep clean the oven', 8, 'month'], ['Whole house', 'Clean all the windows of the house', 8, 'month'],
+  ['Kitchen', 'Clean the extractor hood & filter', 7, 'month'], ['Bathroom', 'Deep clean the bathroom (tiles & grout)', 7, 'month'],
+  ['Kitchen', 'Clean behind & under the appliances', 7, 'month'], ['Kitchen', 'Wipe all kitchen cabinets, inside & out', 6, 'month'],
+  ['Whole house', 'Wash the curtains & cushion covers', 6, 'month'],
+  ['Kitchen', 'Defrost the freezer', 6, 'manual'], ['Bedroom', 'Wash the duvets & pillows', 6, 'manual'],
 ];
-// Prices: a full week of assigned tasks is at most 56 pts. Things that cost money cost more.
-// [emoji, name, price, stock (null = unlimited), refills, valid for, kind]
+// Prices: a full week of assigned tasks is at most 56 pts. Things that cost money cost more. Free time is 1 pt per 5 minutes.
+// [emoji, name, price, stock (null = unlimited), refills, valid for, kind, minutes]
 const DEFAULT_REWARDS = [
+  ['⏱️', '15 minutes of free time', 3, null, 'none', '7d', 'time', 15],
+  ['⏱️', '30 minutes of free time', 6, null, 'none', '7d', 'time', 30],
+  ['⏱️', '1 hour of free time', 12, null, 'none', '7d', 'time', 60],
+  ['⏱️', '2 hours of free time', 24, 2, 'week', '7d', 'time', 120],
+  ['⏱️', '3 hours of free time', 36, 1, 'week', '7d', 'time', 180],
+  ['⏱️', 'Half a day of free time (4 hours)', 48, 1, 'week', '14d', 'time', 240],
   ['🍫', 'A snack from the snack bag', 8, 5, 'week', '7d'],
   ['🎧', 'You pick the music while we clean', 8, null, 'none', '7d'],
   ['🛋️', 'Best spot on the sofa for an evening', 8, null, 'none', '7d'],
@@ -304,10 +337,10 @@ const DEFAULT_REWARDS = [
   ['🎮', '1 hour of gaming, no interruptions', 12, null, 'none', '7d'],
   ['🛁', 'Long hot bath or shower, nobody rushes you', 12, null, 'none', '7d'],
   ['🎨', 'Creative hour: draw, journal, build, anything', 12, null, 'none', '7d'],
+  ['🎟️', 'Swap pass: swap or let go of a task without waiting', 15, 2, 'week', '7d', 'swappass'],
   ['📡', 'The TV remote is yours for the evening', 15, 2, 'week', '7d'],
   ['🍝', 'Pick what we have for lunch', 15, 3, 'week', '7d'],
   ['🍲', 'Pick what we have for dinner', 15, 3, 'week', '7d'],
-  ['🔄', 'Swap one of your tasks with someone (same points)', 20, 2, 'week', '7d'],
   ['🧖', 'Self-care evening: mask, candles, cozy vibes', 20, null, 'none', '7d'],
   ['😴', '60-minute nap, do not disturb', 25, null, 'none', '7d'],
   ['🎬', 'Pick the movie for movie night', 25, 1, 'week', '7d'],
@@ -317,7 +350,6 @@ const DEFAULT_REWARDS = [
   ['🚿', 'Bathroom priority for a day', 30, 1, 'week', '7d'],
   ['👀', 'Make someone watch a movie or video you love', 30, 2, 'week', '7d'],
   ['🥤', 'Buy a soda of your choice', 30, 2, 'week', '7d'],
-  ['⏳', '2 uninterrupted hours to do whatever you want', 35, 2, 'week', '7d'],
   ['🛌', 'Oversleep on Saturday', 40, 1, 'week', '7d'],
   ['💤', 'Oversleep on Sunday', 40, 1, 'week', '7d'],
   ['🙅', 'Skip one task of your choice', 40, 2, 'week', '7d'],
@@ -347,6 +379,10 @@ const DEFAULT_REWARDS = [
 const V1_TASKS = ['Wash the dishes', 'Dry & put away the dishes', 'Wipe counters & stove', 'Clean the microwave', 'Clean out the fridge', 'Cook lunch', 'Cook dinner', 'Take out trash & recycling', 'Clean the tub', 'Clean the shower head', 'Clean the toilet', 'Clean the sink & mirror', 'Mop the bathroom floor', 'Laundry: wash & hang one load', 'Fold & put away laundry', 'Change the bed sheets', 'Iron clothes', 'Mop the floor of ONE room', 'Vacuum / sweep ONE room', 'Dust ONE room', 'Tidy the living room', 'Clean the windows of ONE room', 'Water the plants', 'Grocery run', 'Restock the snack bag'];
 const V1_REWARDS = ['Pick what we have for lunch', 'Pick what we have for dinner', 'A snack from the snack bag', 'Watch 2 episodes of a series you like', '1 hour to read, guilt-free', '1 hour to scroll and do nothing', '1 hour of gaming, no interruptions', 'You pick the music while we clean', 'Someone makes you a tea or coffee', 'Long hot bath or shower, nobody rushes you', 'Sunset or photo walk (headphones mandatory)', 'Creative hour: draw, journal, build, anything', 'Bathroom priority for a day', '2 uninterrupted hours to do whatever you want', 'Pick the movie for movie night', 'Organise a movie night at home', 'Pick the game for game night', 'Host a game night: pick the game AND the date', 'PowerPoint night (or a night of your choice)', 'Skip one task of your choice', 'Make someone watch a movie or video you love', 'Ask to buy one (useful!) thing for the house', '60-minute nap, do not disturb', 'Oversleep on Saturday', 'Oversleep on Sunday', 'Pick Sunday lunch', 'Buy a soda of your choice', 'Ice cream treat, any flavour', 'Pizza night: a whole pizza just for you', 'Free day + its 8 points (this week only)', '+20 points straight to your balance', 'We celebrate something you want, however you want!', 'Coffee outing', 'Dinner outing', 'Cinema outing', 'Museum or bookshop outing', 'Shopping outing', 'Brunch outing', 'You get a present!', '"Don\'t be mad at me anymore" coupon'];
 
+// Starter content of the second version (points shop), for the same reason.
+const V2_TASKS = ['Wash all the dishes', 'Cook dinner', 'Cook lunch', 'Wipe the counters & stove', 'Clean the microwave', 'Put away the clean dishes', 'Wipe the dining table', 'Take out the trash & recycling', 'Clean the tub', 'Clean the shower (walls & screen)', 'Clean the toilet', 'Descale the shower head', 'Clean the bathroom sink', 'Mop the bathroom floor', 'Clean ONE mirror', 'Laundry: wash & hang one load', 'Iron clothes (one load)', 'Fold & put away one load', 'Change the bed sheets', 'Mop the floor of ONE room', 'Vacuum or sweep ONE room', 'Big weekly grocery shop', 'Quick grocery run', 'Clean the windows of ONE room', 'Tidy the living room', 'Dust ONE room', 'Water the plants', 'Deep clean the oven', 'Clean the extractor hood & filter', 'Deep clean the bathroom (tiles & grout)', 'Clean ALL the windows', 'Clean behind & under the appliances', 'Empty & clean the fridge', 'Defrost the freezer', 'Wipe all kitchen cabinets, inside & out', 'Sort the pantry & toss expired food', 'Wash the curtains & cushion covers'];
+const V2_DROPPED_REWARDS = ['Swap one of your tasks with someone (same points)', '2 uninterrupted hours to do whatever you want'];
+
 const BADGES = [
   { e: '🌱', n: 'First sparkle', d: 'Finish your first task', t: s => s.done >= 1 },
   { e: '🧺', n: 'Getting the hang of it', d: '10 tasks done', t: s => s.done >= 10 },
@@ -369,15 +405,17 @@ const BADGES = [
 
 function defaultSettings() {
   // rareAt / violetAt: the prices where a reward turns red and violet.
-  return { cap: 8, goodPct: 80, goodDays: 2, goodWindow: 7, weekStart: 1, specialsPerWeek: 2, rareAt: 25, violetAt: 100 };
+  // Swaps: a player can swap or let go of a small task every swapSmallDays days, and a big one (bigFrom+ pts) every swapBigDays.
+  return { cap: 8, goodPct: 80, goodDays: 2, goodWindow: 7, weekStart: 1, rareAt: 25, violetAt: 100, swapSmallDays: 2, swapBigDays: 4, bigFrom: 4 };
 }
+const mkReward = ([emoji, name, cost, stock, refill, expiry, kind = 'normal', mins]) =>
+  ({ id: uid(), emoji, name, cost, stock, refill, expiry, kind, ...(mins ? { mins } : {}), on: true, left: stock, period: null });
 function defaultState() {
   return {
-    v: 2, updatedAt: 0, settings: defaultSettings(), people: [],
-    tasks: DEFAULT_TASKS.map(([cat, name, pts, special]) => ({ id: uid(), cat, name, pts, ...(special ? { special: true } : {}) })),
-    rewards: DEFAULT_REWARDS.map(([emoji, name, cost, stock, refill, expiry, kind = 'normal']) =>
-      ({ id: uid(), emoji, name, cost, stock, refill, expiry, kind, on: true, left: stock, period: null })),
-    days: {}, specials: [], spawnedWeeks: [], items: [], log: [],
+    v: 3, updatedAt: 0, settings: defaultSettings(), people: [],
+    tasks: DEFAULT_TASKS.map(([cat, name, pts, mode = 'draw']) => ({ id: uid(), cat, name, pts, mode })),
+    rewards: DEFAULT_REWARDS.map(mkReward),
+    days: {}, specials: [], spawnLog: {}, drawPicks: [], items: [], log: [],
   };
 }
 function migrate(d) {
@@ -385,25 +423,48 @@ function migrate(d) {
   if (!d || typeof d !== 'object') return b;
   const s = { ...b, ...d };
   s.settings = { ...b.settings, ...(d.settings || {}) };
-  s.people = (d.people || []).map(p => ({ points: 0, peak: 0, badges: [], active: true, ...p }));
+  s.people = (d.people || []).map(p => ({ points: 0, peak: 0, badges: [], active: true, swaps: {}, ...p }));
   s.tasks = Array.isArray(d.tasks) ? d.tasks : b.tasks;
   s.rewards = Array.isArray(d.rewards) ? d.rewards.map(r => ({ kind: 'normal', on: true, refill: 'none', expiry: '7d', ...r })) : b.rewards;
   s.days = d.days || {}; s.items = d.items || []; s.log = d.log || [];
-  s.specials = d.specials || []; s.spawnedWeeks = d.spawnedWeeks || [];
-  if ((d.v || 1) < 2) upgradeToShop(s, b);
+  s.specials = d.specials || []; s.spawnLog = d.spawnLog || {}; s.drawPicks = d.drawPicks || [];
+  const v = d.v || 1;
+  if (v < 2) upgradeToShop(s, b);
+  if (v < 3) upgradeToRooms(s, b, v);
   return s;
 }
-// Version 1 was a gacha. Bring in the new task points and the priced shop,
+// Version 1 was a gacha. Bring in the priced shop,
 // keeping housemates, points, history and anything the house added itself.
 function upgradeToShop(s, b) {
-  const oldTasks = new Set(V1_TASKS), oldRewards = new Set(V1_REWARDS), guess = { common: 12, rare: 40, violet: 150 };
-  s.tasks = [...b.tasks, ...s.tasks.filter(t => !oldTasks.has(t.name)).map(t => ({ ...t, pts: clamp(int(t.pts, 1), 1, MAX_NORMAL) }))];
+  const oldRewards = new Set(V1_REWARDS), guess = { common: 12, rare: 40, violet: 150 };
   s.rewards = [...b.rewards, ...s.rewards.filter(r => !oldRewards.has(r.name) && r.kind !== 'points')
     .map(r => ({ ...r, cost: r.cost ?? guess[r.tier] ?? 20, kind: r.kind === 'freeday' ? 'freeday' : 'normal', bonus: undefined, tier: undefined }))];
   const keep = ['cap', 'goodPct', 'goodDays', 'goodWindow', 'weekStart'];
   s.settings = { ...b.settings, ...Object.fromEntries(keep.filter(k => k in s.settings).map(k => [k, s.settings[k]])) };
   for (const p of s.people) { for (const k of ['dust', 'pityV', 'pityR', 'pulls', 'violets', 'history']) delete p[k]; p.peak = Math.max(0, p.points); }
-  s.v = 2;
+}
+// Version 3 sorts tasks by room, adds daily up-for-grabs tasks and weekly/monthly specials.
+// Starter tasks are replaced (keeping points you changed); tasks the house added are kept.
+function upgradeToRooms(s, b, v) {
+  const starter = new Set([...V2_TASKS, ...(v < 2 ? V1_TASKS : [])]);
+  const prev = v >= 2 ? new Map(s.tasks.map(t => [t.name, t])) : new Map();
+  const tasks = b.tasks.map(t => { const o = prev.get(t.name); return o ? { ...t, id: o.id, pts: clamp(int(o.pts, t.pts), ...ptsRange(t.mode)) } : t; });
+  const have = new Set(tasks.map(t => t.name));
+  for (const t of s.tasks) {
+    if (starter.has(t.name) || have.has(t.name)) continue;
+    const mode = MODES[t.mode] ? t.mode : t.special ? 'manual' : 'draw';
+    tasks.push({ id: t.id || uid(), cat: t.cat || 'Other', name: t.name, pts: clamp(int(t.pts, 2), ...ptsRange(mode)), mode });
+  }
+  s.tasks = tasks;
+  const names = new Set(s.rewards.map(r => r.name));
+  s.rewards = [...s.rewards.filter(r => !V2_DROPPED_REWARDS.includes(r.name)),
+    ...DEFAULT_REWARDS.filter(r => (r[6] === 'time' || r[6] === 'swappass') && !names.has(r[1])).map(mkReward)];
+  // Old specials were random weekly picks: keep finished and claimed ones, the rest come back on the new schedule.
+  const byName = new Map(tasks.map(t => [t.name, t]));
+  s.specials = s.specials.filter(x => x.status === 'done' || x.who)
+    .map(x => (x.from ? x : { ...x, from: x.week, to: addDays(x.week, 6), per: 'week', tid: byName.get(x.name)?.id || null }));
+  delete s.spawnedWeeks; delete s.settings.specialsPerWeek;
+  s.v = 3;
 }
 
 /* ---------- where the data lives ---------- */
@@ -439,8 +500,8 @@ const getDay = k => (S.days[k] ||= { tasks: [], free: {} });
 const findTask = (k, id) => S.days[k]?.tasks.find(t => t.id === id);
 const findSpecial = id => S.specials.find(s => s.id === id);
 const autoLoad = (k, pid, exceptId) => sum((S.days[k]?.tasks || []).filter(t => t.who === pid && t.kind === 'auto' && t.id !== exceptId), t => t.pts);
-const normalTasks = () => S.tasks.filter(t => !t.special);
-const specialTasks = () => S.tasks.filter(t => t.special);
+const lotteryTasks = () => S.tasks.filter(t => t.mode === 'draw');
+const specialTasks = () => S.tasks.filter(t => isSpecialMode(t.mode));
 const tierOf = cost => cost >= S.settings.violetAt ? 'violet' : cost >= S.settings.rareAt ? 'rare' : 'common';
 function log(pid, text, icon = '✦') { S.log.unshift({ t: Date.now(), pid, text, icon }); if (S.log.length > 300) S.log.length = 300; }
 function addPoints(p, n) { p.points += n; if (n > 0) p.peak = Math.max(p.peak || 0, p.points); }
@@ -540,7 +601,7 @@ function badgeStats(pid, mvps) {
     for (const t of dayTaskList(k)) {
       if (t.who !== pid || t.status !== 'done') continue;
       s.done++; perTask[t.name] = (perTask[t.name] || 0) + 1;
-      if (t.kind !== 'auto') { s.extras++; ex++; }
+      if (t.kind !== 'auto' && t.src !== 'daily') { s.extras++; ex++; }
       if (t.kind === 'special') s.specials++;
     }
     s.maxExtrasDay = Math.max(s.maxExtrasDay, ex);
@@ -578,37 +639,103 @@ function grantItem(p, r) {
   return item;
 }
 
-/* ---------- ⭐ weekly special tasks ---------- */
-// At the start of each week a few specials appear for anyone to grab.
-// Unfinished ones from past weeks are cleared away. Returns true if anything changed.
-function ensureWeeklySpecials() {
-  if (!isAdmin()) return false;
-  const w = weekStartKey(todayKey());
-  const before = S.specials.length;
-  S.specials = S.specials.filter(s => s.status === 'done' || s.week >= w);
-  let changed = S.specials.length !== before;
-  if (!S.spawnedWeeks.includes(w)) {
-    const active = new Set(S.specials.filter(s => s.week === w).map(s => s.name));
-    const pool = shuffle(specialTasks().filter(t => !active.has(t.name)));
-    const n = Math.min(S.settings.specialsPerWeek, pool.length);
-    pool.slice(0, n).forEach(t => S.specials.push(mkSpecial(t.name, t.pts, w)));
-    S.spawnedWeeks = [...S.spawnedWeeks, w].slice(-12);
-    if (n) log(null, `${plural(n, 'special task')} appeared this week`, '⭐');
-    changed = true;
+/* ---------- recurring tasks: every-day routine and ⭐ weekly/monthly specials ---------- */
+const perKey = (mode, k) => mode === 'month' ? k.slice(0, 7) : weekStartKey(k);
+function perRange(per, k) {
+  if (per === 'month') { const d = parseKey(k); return [dkey(new Date(d.getFullYear(), d.getMonth(), 1)), dkey(new Date(d.getFullYear(), d.getMonth() + 1, 0))]; }
+  const w = weekStartKey(k); return [w, addDays(w, 6)];
+}
+const mkSpecial = (name, pts, per, k, tid = null) => { const [from, to] = perRange(per, k); return { id: uid(), tid, name, pts, per, from, to, kind: 'special', who: null, status: 'todo', doneDay: null }; };
+// Weekly specials come back every week, monthly ones every month. Unfinished ones from
+// a period that has ended are cleared away. Returns true if anything changed.
+function ensureSpecials() {
+  const t = todayKey(), before = S.specials.length;
+  S.specials = S.specials.filter(s => s.status === 'done' || s.to >= t);
+  let changed = S.specials.length !== before, n = 0;
+  for (const tpl of S.tasks) {
+    if (tpl.mode !== 'week' && tpl.mode !== 'month') continue;
+    const key = perKey(tpl.mode, t);
+    if (S.spawnLog[tpl.id] === key) continue;
+    S.spawnLog[tpl.id] = key; changed = true;
+    if (S.specials.some(s => s.tid === tpl.id && s.from <= t && s.to >= t)) continue;
+    S.specials.push(mkSpecial(tpl.name, tpl.pts, tpl.mode, t, tpl.id)); n++;
   }
+  for (const id of Object.keys(S.spawnLog)) if (!S.tasks.some(x => x.id === id)) { delete S.spawnLog[id]; changed = true; }
+  if (n) log(null, `${plural(n, 'special task')} came up`, '⭐');
   return changed;
 }
-const mkSpecial = (name, pts, week) => ({ id: uid(), name, pts, week, kind: 'special', who: null, status: 'todo', doneDay: null });
+// Every-day tasks (cats, plants…) are put in "Every day" once per day, for whoever does them.
+function ensureDaily(k) {
+  const day = S.days[k], have = new Set(day?.daily || []);
+  const add = S.tasks.filter(t => t.mode === 'daily' && !have.has(t.id));
+  if (!add.length) return false;
+  const d = getDay(k); d.daily = [...(d.daily || []), ...add.map(t => t.id)];
+  add.forEach(t => d.tasks.push({ id: uid(), tid: t.id, name: t.name, cat: t.cat, pts: t.pts, status: 'todo', who: null, kind: 'open', src: 'daily' }));
+  return true;
+}
+function ensureRecurring() {
+  if (!isAdmin()) return false;
+  const a = ensureSpecials(), b = ensureDaily(todayKey());
+  const c = ui.date < todayKey() && ui.date >= addDays(todayKey(), -7) ? ensureDaily(ui.date) : false;
+  return a || b || c;
+}
+// After a task in the list changes, update copies of it that aren't done yet (from today on).
+function refreshInstances(t) {
+  const today = todayKey();
+  for (const [k, day] of Object.entries(S.days)) {
+    if (k < today) continue;
+    day.tasks = day.tasks.filter(x => {
+      if (x.tid !== t.id || x.src !== 'daily' || x.status === 'done') return true;
+      if (t.mode !== 'daily') { day.daily = (day.daily || []).filter(i => i !== t.id); return false; }
+      Object.assign(x, { name: t.name, pts: t.pts, cat: t.cat }); return true;
+    });
+  }
+  S.specials = S.specials.filter(s => {
+    if (s.tid !== t.id || s.status === 'done') return true;
+    if (!isSpecialMode(t.mode) || (t.mode !== 'manual' && s.per !== t.mode)) return false;
+    Object.assign(s, { name: t.name, pts: t.pts }); return true;
+  });
+}
+// Take a task out of the list along with its unfinished copies (kept so it can be undone).
+function removeInstances(tid) {
+  const today = todayKey(), days = [], specials = S.specials.filter(s => s.tid === tid && s.status !== 'done');
+  for (const [k, day] of Object.entries(S.days)) {
+    if (k < today) continue;
+    const gone = day.tasks.filter(x => x.tid === tid && x.src === 'daily' && x.status !== 'done');
+    if (gone.length) { days.push({ k, gone }); day.tasks = day.tasks.filter(x => !gone.includes(x)); }
+  }
+  S.specials = S.specials.filter(s => !specials.includes(s));
+  return { days, specials };
+}
 function setSpecialDone(s, done) {
   const p = person(s.who); if (!p) return;
   if (done && s.status !== 'done') {
-    const inWeek = ui.date >= s.week && ui.date <= addDays(s.week, 6) && ui.date <= todayKey();
-    s.status = 'done'; s.doneDay = inWeek ? ui.date : todayKey(); addPoints(p, s.pts);
+    const inRange = ui.date >= s.from && ui.date <= s.to && ui.date <= todayKey();
+    s.status = 'done'; s.doneDay = inRange ? ui.date : todayKey(); addPoints(p, s.pts);
     log(p.id, `finished the special task “${s.name}” (+${s.pts} pts)`, '⭐');
   } else if (!done && s.status === 'done') {
     s.status = 'todo'; s.doneDay = null; p.points -= s.pts;
     log(p.id, `“${s.name}” un-ticked (−${s.pts} pts)`, '↩️');
   }
+}
+
+/* ---------- swapping & letting go ---------- */
+// Assigned tasks can be swapped or let go: small ones every swapSmallDays days, big ones every swapBigDays.
+// Extras and specials were volunteered, so letting them go is always free. A 🎟️ swap pass skips the wait once.
+const exchangeSize = t => t.kind !== 'auto' ? null : t.pts >= S.settings.bigFrom ? 'big' : 'small';
+const exchangeDays = size => size === 'big' ? S.settings.swapBigDays : S.settings.swapSmallDays;
+function exchangeReady(p, size, k) {
+  const last = p.swaps?.[size], next = last ? addDays(last, exchangeDays(size)) : null;
+  return { ok: !last || k >= next, next };
+}
+const swapPasses = pid => S.items.filter(i => i.pid === pid && i.kind === 'swappass' && i.status === 'active' && !isExpired(i));
+// Uses up the person's turn (or a swap pass). Returns what's needed to undo it, or null if they have to wait.
+function spendExchange(p, t, k) {
+  const size = exchangeSize(t), undo = { pid: p.id, swaps: { ...(p.swaps || {}) }, passId: null };
+  if (!size) return undo;
+  if (exchangeReady(p, size, k).ok) { p.swaps = { ...(p.swaps || {}), [size]: k > (p.swaps?.[size] || '') ? k : p.swaps[size] }; return undo; }
+  const pass = swapPasses(p.id)[0]; if (!pass) return null;
+  pass.status = 'used'; pass.usedAt = Date.now(); undo.passId = pass.id; return undo;
 }
 
 /* ---------- task lottery ---------- */
@@ -742,7 +869,7 @@ async function cloudPull() {
     else if (ru < (S.updatedAt || 0)) { schedulePush(50); }
     sync.syncedAt = ru; if (sync.status === 'loading') sync.status = 'ok'; sync.err = '';
   } catch (e) { sync.status = navigator.onLine === false ? 'offline' : 'error'; sync.err = friendlyGhError(e, cloudCfg()); }
-  if (ensureWeeklySpecials()) save(); else render();
+  if (ensureRecurring()) save(); else render();
 }
 let viewerBusy = false;
 async function viewerLoad(manual) {
@@ -768,7 +895,12 @@ function toast(msg, action) {
   clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show', 'act'), action ? 6000 : 2600);
 }
 const sheetHead = title => `<div class="sheet-head"><h2>${title}</h2><button class="icon" data-act="closeModal" aria-label="Close">✕</button></div>`;
-function openModal(html, cls = '') { const m = $('#modal'); m.innerHTML = `<div class="sheet ${cls}" role="dialog" aria-modal="true">${html}</div>`; m.classList.add('open'); }
+// keepScroll: when re-drawing the same sheet (e.g. ticking things in a long list), stay where you were.
+function openModal(html, cls = '', keepScroll = false) {
+  const m = $('#modal'), was = m.classList.contains('open'), top = keepScroll && was ? m.querySelector('.sheet')?.scrollTop : 0;
+  m.innerHTML = `<div class="sheet ${cls} ${was ? 'still' : ''}" role="dialog" aria-modal="true">${html}</div>`;
+  m.classList.add('open'); if (top) m.querySelector('.sheet').scrollTop = top;
+}
 function closeModal() { const m = $('#modal'); m.classList.remove('open'); m.innerHTML = ''; }
 const val = id => $('#' + id)?.value ?? '';
 const avatar = (p, sm) => `<span class="avatar${sm ? ' sm' : ''}" style="--pc:${esc(p.color)}">${esc(p.emoji)}</span>`;
@@ -817,20 +949,22 @@ function viewToday() {
   if (isAdmin()) h += `<div class="row gap"><button class="btn big pink" data-act="openDraw">🎱 Draw tasks</button><button class="btn big" data-act="openAddTask">＋ Add a task</button></div>`;
   for (const p of activePeople()) h += personDayCard(p, day, k);
   if (isAdmin()) h += `<button class="addcard" data-act="quickAdd">＋ Add a housemate</button>`;
-  h += specialsSection(k);
-  const open = day.tasks.filter(t => !t.who);
+  h += dailySection(k, day);
+  const open = day.tasks.filter(t => !t.who && t.src !== 'daily');
   h += `<section class="card"><h3>🫧 Up for grabs <small>extra tasks anyone can pick</small></h3>
-    ${open.length ? open.map(t => taskRow(t, k, true)).join('') : `<p class="muted small">Nothing here. Tasks that didn't fit under anyone's ${S.settings.cap}-pt limit in the draw show up here.</p>`}</section>`;
+    ${open.length ? open.map(t => taskRow(t, k, true)).join('') : `<p class="muted small">Nothing here. Tasks that didn't fit under anyone's ${S.settings.cap}-pt limit in the draw, or that someone let go, show up here.</p>`}</section>`;
+  h += specialsSection(k);
   return h;
 }
 function personDayCard(p, day, k) {
-  const st = S.settings, mine = day.tasks.filter(t => t.who === p.id);
+  const st = S.settings, mine = day.tasks.filter(t => t.who === p.id && t.src !== 'daily');
   const auto = mine.filter(t => t.kind === 'auto'), extra = mine.filter(t => t.kind !== 'auto');
   const counted = auto.filter(t => t.status !== 'excused');
   const doneN = counted.filter(t => t.status === 'done').length;
   const load = sum(auto, t => t.pts);
   const pct = counted.length ? Math.round(doneN / counted.length * 100) : 0;
   const earned = sum(dayTaskList(k).filter(t => t.who === p.id && t.status === 'done'), t => t.pts);
+  const routine = day.tasks.filter(t => t.who === p.id && t.src === 'daily' && t.status === 'done');
   const free = day.free?.[p.id];
   const good = counted.length && pct >= st.goodPct;
   return `<section class="card person" style="--pc:${esc(p.color)}">
@@ -841,6 +975,7 @@ function personDayCard(p, day, k) {
     ${counted.length ? `<div class="bar ${good ? 'good' : ''}"><i style="width:${pct}%"></i><span>${pct}%${good ? ' · good day ✓' : ''}</span></div>` : ''}
     ${auto.map(t => taskRow(t, k)).join('') || (free ? '' : '<p class="muted small">No tasks yet.</p>')}
     ${extra.length ? `<div class="sub">Extras</div>${extra.map(t => taskRow(t, k)).join('')}` : ''}
+    ${routine.length ? `<p class="small muted" style="margin:8px 0 0">🔁 Also did: ${routine.map(t => esc(t.name)).join(', ')}</p>` : ''}
   </section>`;
 }
 function taskRow(t, k, open = false) {
@@ -853,8 +988,24 @@ function taskRow(t, k, open = false) {
     ${admin && open ? `<button class="btn sm sage" data-act="claimTask" data-k="${k}" data-id="${t.id}">Claim</button>` : ''}
     ${admin ? `<button class="icon sm" data-act="taskMenu" data-k="${k}" data-id="${t.id}" aria-label="Task options">⋯</button>` : ''}</div>`;
 }
+// Routine tasks (cats, plants…): not in the lottery, there every day for whoever does them.
+function dailySection(k, day) {
+  const list = day.tasks.filter(t => t.src === 'daily'), admin = isAdmin();
+  if (!list.length && !S.tasks.some(t => t.mode === 'daily')) return '';
+  const row = t => {
+    const p = t.who && person(t.who);
+    return `<div class="task s-${t.status}">
+      ${p ? `<button class="check" ${admin ? `data-act="toggleTask" data-k="${k}" data-id="${t.id}"` : 'disabled'} aria-label="Mark done">${t.status === 'done' ? '✓' : ''}</button>` : ''}
+      <span class="tname">${esc(t.name)}${p ? ` <span class="who" style="--pc:${esc(p.color)}">${esc(p.emoji)} ${esc(p.name)}</span>` : ''}</span>
+      <span class="pts">${t.pts}</span>
+      ${admin && !p ? `<button class="btn sm sage" data-act="dailyDone" data-k="${k}" data-id="${t.id}">Done by…</button>` : ''}
+      ${admin ? `<button class="icon sm" data-act="taskMenu" data-k="${k}" data-id="${t.id}" aria-label="Task options">⋯</button>` : ''}</div>`;
+  };
+  return `<section class="card"><h3>🔁 Every day <small>up for grabs · not in the lottery</small></h3>
+    ${list.map(row).join('') || `<p class="muted small">${admin ? 'They show up here each day.' : 'Nothing yet today.'}</p>`}</section>`;
+}
 function specialsSection(k) {
-  const w = weekStartKey(k), list = S.specials.filter(s => s.week === w), admin = isAdmin();
+  const list = S.specials.filter(s => s.from <= k && s.to >= k), admin = isAdmin();
   const row = s => {
     const p = s.who && person(s.who);
     return `<div class="task special s-${s.status}">
@@ -864,10 +1015,14 @@ function specialsSection(k) {
       ${admin && !p ? `<button class="btn sm sage" data-act="claimSpecial" data-id="${s.id}">Claim</button>` : ''}
       ${admin ? `<button class="icon sm" data-act="specialMenu" data-id="${s.id}" aria-label="Special task options">⋯</button>` : ''}</div>`;
   };
+  const groups = [['week', 'This week'], ['month', 'This month']].map(([per, label]) => {
+    const g = list.filter(s => s.per === per).sort((a, b) => b.pts - a.pts);
+    return g.length ? `<div class="sub">${label} · until ${esc(fmtShort(g[0].to))}</div>${g.map(row).join('')}` : '';
+  }).join('');
   const day = S.settings.weekStart === 1 ? 'Monday' : 'Sunday';
-  return `<section class="card specials"><div class="row between gap"><h3 style="margin:0">⭐ Special tasks <small>this week · anyone can grab</small></h3>${admin ? '<button class="btn sm lav" data-act="spawnSpecial">＋ Add</button>' : ''}</div>
-    ${list.length ? list.map(row).join('') : `<p class="muted small">No special tasks this week.${admin ? ' Tap ＋ Add to put one up.' : ''}</p>`}
-    <p class="small muted" style="margin:8px 0 0">Big jobs worth ${SPECIAL_MIN}–${SPECIAL_MAX} pts, on top of the daily ${S.settings.cap}. ${S.settings.specialsPerWeek ? `${plural(S.settings.specialsPerWeek, 'new one')} every ${day};` : 'Added by hand;'} unfinished ones vanish when the week ends.</p></section>`;
+  return `<section class="card specials"><div class="row between gap"><h3 style="margin:0">⭐ Special tasks <small>big weekly & monthly jobs · anyone can grab</small></h3>${admin ? '<button class="btn sm lav" data-act="spawnSpecial">＋ Add</button>' : ''}</div>
+    ${groups || `<p class="muted small">No special tasks right now.${admin ? ' Tap ＋ Add to put one up.' : ''}</p>`}
+    <p class="small muted" style="margin:8px 0 0">Worth ${SPECIAL_MIN}–${SPECIAL_MAX} pts, on top of the daily ${S.settings.cap}. Weekly ones come back every ${day}, monthly ones on the 1st. Unfinished ones vanish when their week or month ends.</p></section>`;
 }
 
 function viewShop() {
@@ -878,7 +1033,7 @@ function viewShop() {
   const past = mine.filter(i => !(i.status === 'active' && !isExpired(i))).slice(0, 40);
   const statusLabel = i => ({ used: 'used', refunded: 'refunded', dissolved: 'turned into stardust' }[i.status] || 'expired');
   const itemCard = i => `<div class="item tier-${i.tier}"><div class="ie">${esc(i.emoji)}</div><b>${esc(i.name)}</b>
-     <div class="meta">${i.exp ? 'use by ' + esc(fmtShort(i.exp)) : 'no expiry'}</div>
+     <div class="meta">${i.exp ? 'use by ' + esc(fmtShort(i.exp)) : 'no expiry'}${i.kind === 'swappass' ? ' · use it from a task\'s ⋯ menu' : ''}</div>
      ${admin ? `<div class="acts"><button class="btn sm sage" data-act="useItem" data-id="${i.id}">Use ✓</button>${i.src === 'shop' ? `<button class="btn sm" data-act="refundItem" data-id="${i.id}">↩ Refund</button>` : ''}</div>` : ''}</div>`;
   const shop = TIER_ORDER.map(tier => {
     const list = S.rewards.filter(r => r.on !== false && tierOf(r.cost) === tier).sort((a, b) => a.cost - b.cost);
@@ -946,12 +1101,26 @@ function viewSetup() {
   const removed = S.people.filter(p => p.active === false);
   const removedRows = removed.map(p => `<div class="lrow">${avatar(p, true)}<span class="grow"><b>${esc(p.name)}</b><br><span class="small muted">${p.points} pts kept</span></span><button class="btn sm sage" data-act="restorePerson" data-id="${p.id}">Bring back</button><button class="icon sm" data-act="deletePerson" data-id="${p.id}" aria-label="Delete ${esc(p.name)} forever">🗑️</button></div>`).join('');
   const stepper = t => {
-    const [lo, hi] = t.special ? [SPECIAL_MIN, SPECIAL_MAX] : [1, MAX_NORMAL];
+    const [lo, hi] = ptsRange(t.mode);
     return `<span class="stepper"><button class="icon sm" data-act="tplPts" data-id="${t.id}" data-d="-1" ${t.pts <= lo ? 'disabled' : ''} aria-label="Fewer points">−</button><span class="pts">${t.pts}</span><button class="icon sm" data-act="tplPts" data-id="${t.id}" data-d="1" ${t.pts >= hi ? 'disabled' : ''} aria-label="More points">+</button></span>`;
   };
-  const tplRow = t => `<div class="lrow"><span class="grow small"><b>${t.special ? '⭐ ' : ''}${esc(t.name)}</b></span>${stepper(t)}<button class="icon sm" data-act="editTpl" data-id="${t.id}" aria-label="Edit ${esc(t.name)}">✏️</button></div>`;
-  const taskRows = Object.entries(groupBy(normalTasks().slice().sort((a, b) => b.pts - a.pts), t => t.cat || 'Other')).map(([cat, list]) => `<div class="sub">${esc(cat)}</div>` + list.map(tplRow).join('')).join('')
-    + `<div class="sub">⭐ Special tasks (weekly, ${SPECIAL_MIN}–${SPECIAL_MAX} pts)</div>` + (specialTasks().sort((a, b) => b.pts - a.pts).map(tplRow).join('') || '<p class="muted small">None yet.</p>');
+  const tplRow = t => `<div class="lrow"><span class="grow small"><b>${esc(t.name)}</b></span>${stepper(t)}<button class="icon sm" data-act="editTpl" data-id="${t.id}" aria-label="Edit ${esc(t.name)}">✏️</button><button class="icon sm" data-act="delTpl" data-id="${t.id}" aria-label="Remove ${esc(t.name)}">🗑️</button></div>`;
+  const sp = `${SPECIAL_MIN}–${SPECIAL_MAX} pts`;
+  const taskGroups = [
+    ['draw', '🎱 In the lottery', `1–${MAX_NORMAL} pts · drawn at random, up to ${st.cap} pts per person a day`],
+    ['daily', '🔁 Every day, up for grabs', `1–${MAX_NORMAL} pts · not in the lottery: there every day for whoever does them`],
+    ['week', '⭐ Specials every week', `${sp} · big jobs, up for grabs all week`],
+    ['month', '⭐ Specials every month', `${sp} · big jobs, up for grabs all month`],
+    ['manual', '⭐ Specials when I put them up', `${sp} · put them up from Today → Special tasks → ＋ Add`],
+  ].map(([mode, title, note]) => {
+    const list = S.tasks.filter(t => t.mode === mode), key = 'm-' + mode;
+    const rows = mode === 'draw' || mode === 'daily'
+      ? byRoom(list).map(([cat, l]) => `<div class="sub">${esc(roomLabel(cat))}</div>` + l.sort((a, b) => b.pts - a.pts).map(tplRow).join('')).join('')
+      : list.sort((a, b) => b.pts - a.pts).map(tplRow).join('');
+    return `<details class="grp" data-sec="${key}" ${ui.setupOpen[key] === false ? '' : 'open'}><summary>${title} <small class="muted">(${list.length})</small></summary>
+      <div class="row between gap"><p class="small muted" style="margin:2px 0">${note}</p><button class="btn sm sky" data-act="editTpl" data-id="" data-mode="${mode}">＋ Add</button></div>
+      ${rows || '<p class="muted small">None yet.</p>'}</details>`;
+  }).join('');
   const rewardRows = TIER_ORDER.map(tier => {
     const list = S.rewards.filter(r => tierOf(r.cost) === tier).sort((a, b) => a.cost - b.cost);
     return list.length ? `<div class="sub tier-head t-${tier}">${TIERS[tier].stars} ${TIERS[tier].label}</div>` + list.map(r => `<div class="lrow" style="${r.on === false ? 'opacity:.45' : ''}"><span class="e">${esc(r.emoji)}</span><span class="grow small"><b>${esc(r.name)}</b><br><span class="muted">${esc(stockText(r))} · valid ${esc((EXPIRY[r.expiry] || r.expiry).toLowerCase())}${r.on === false ? ' · hidden' : ''}</span></span>${priceTag(r.cost)}<button class="icon sm" data-act="editReward" data-id="${r.id}" aria-label="Edit ${esc(r.name)}">✏️</button></div>`).join('') : '';
@@ -962,10 +1131,9 @@ function viewSetup() {
     ${removed.length ? `<details style="margin-top:10px"><summary class="small">Removed housemates (${removed.length})</summary><p class="small muted" style="margin:4px 0">Their points, rewards and history are kept. Bring them back anytime, or 🗑️ to delete forever.</p>${removedRows}</details>` : ''}
   </section>
   <details class="card setsec" ${open('tasks')} data-sec="tasks"><summary>🧽 Tasks & points <small class="muted">(${S.tasks.length})</small></summary>
-    <p class="small muted">Tap − / + to change points, ✏️ to rename. Normal tasks are 1–${MAX_NORMAL} pts; ⭐ specials are ${SPECIAL_MIN}–${SPECIAL_MAX}. Everyone gets up to ${st.cap} pts of tasks a day in the draw.</p>
+    <p class="small muted">Tap − / + to change points, ✏️ to rename or move a task, 🗑️ to remove it. Everyday tasks are 1–${MAX_NORMAL} pts (1 = a couple of minutes, 3 = 20–30 min, 5 = the hardest); ⭐ specials are ${SPECIAL_MIN}–${SPECIAL_MAX}.</p>
     <button class="btn sky" data-act="editTpl" data-id="">＋ New task</button>
-    ${taskRows}
-    <button class="btn sky" data-act="editTpl" data-id="" style="margin-top:10px">＋ New task</button></details>
+    ${taskGroups}</details>
   <details class="card setsec" ${open('rewards')} data-sec="rewards"><summary>🎁 Rewards & prices <small class="muted">(${S.rewards.length})</small></summary>
     <p class="small muted">Under ${st.rareAt} pts shows blue, ${st.rareAt}–${st.violetAt - 1} red, ${st.violetAt}+ violet. Stock makes rewards run out; "every week" refills on ${st.weekStart === 1 ? 'Mondays' : 'Sundays'}.</p>
     <div class="row gap wrap"><button class="btn sky" data-act="editReward" data-id="">＋ New reward</button><button class="btn" data-act="restockAll">↻ Restock everything</button></div>
@@ -973,7 +1141,6 @@ function viewSetup() {
   <details class="card setsec" ${open('rules')} data-sec="rules"><summary>📏 House rules</summary>
     <div class="grid2">
       <div><label class="f">Max assigned pts / person / day</label><input id="s-cap" type="number" min="1" value="${st.cap}"></div>
-      <div><label class="f">⭐ Specials each week</label><input id="s-spw" type="number" min="0" max="10" value="${st.specialsPerWeek}"></div>
       <div><label class="f">Good day = at least (%)</label><input id="s-gpct" type="number" min="0" max="100" value="${st.goodPct}"></div>
       <div><label class="f">Good days needed to shop</label><input id="s-gdays" type="number" min="0" value="${st.goodDays}"></div>
       <div><label class="f">…within the last (days)</label><input id="s-gwin" type="number" min="1" value="${st.goodWindow}"></div>
@@ -981,6 +1148,13 @@ function viewSetup() {
       <div><label class="f">Red from (pts)</label><input id="s-rare" type="number" min="1" value="${st.rareAt}"></div>
       <div><label class="f">Violet from (pts)</label><input id="s-violet" type="number" min="1" value="${st.violetAt}"></div>
     </div>
+    <div class="sub">🤝 Swapping & letting go of assigned tasks</div>
+    <div class="grid2">
+      <div><label class="f">Small task: once every (days)</label><input id="s-sws" type="number" min="0" value="${st.swapSmallDays}"></div>
+      <div><label class="f">Big task: once every (days)</label><input id="s-swb" type="number" min="0" value="${st.swapBigDays}"></div>
+      <div><label class="f">Big tasks start at (pts)</label><input id="s-big" type="number" min="1" max="${MAX_NORMAL}" value="${st.bigFrom}"></div>
+    </div>
+    <p class="small muted">Extras and ⭐ specials can always be let go. A 🎟️ swap pass from the shop skips the wait once.</p>
     <button class="btn pink" data-act="saveRules" style="margin-top:12px">Save rules</button></details>
   <details class="card setsec" ${open('share')} data-sec="share"><summary>☁️ Sharing with housemates</summary>
     ${mode === 'cloud' ? `<p class="small">✅ Connected to <code>${esc(c.owner)}/${esc(c.repo)}</code>. Every change is saved there, and housemates see it at:</p>
@@ -1021,12 +1195,14 @@ function pagesUrl() {
 /* ---------- modals ---------- */
 function openDraw() {
   const day = S.days[ui.date] || { tasks: [], free: {} };
-  ui.draw = { present: Object.fromEntries(activePeople().filter(p => !day.free?.[p.id]).map(p => [p.id, true])), sel: {}, custom: [], preview: null };
+  const ids = new Set(lotteryTasks().map(t => t.id)); // last draw's picks start ticked
+  ui.draw = { present: Object.fromEntries(activePeople().filter(p => !day.free?.[p.id]).map(p => [p.id, true])),
+    sel: Object.fromEntries((S.drawPicks || []).filter(id => ids.has(id)).map(id => [id, true])), custom: [], preview: null };
   renderDraw();
 }
 function drawChosen() {
   const d = ui.draw, out = [];
-  for (const t of normalTasks()) if (d.sel[t.id]) out.push({ name: t.name, pts: t.pts, cat: t.cat });
+  for (const t of lotteryTasks()) if (d.sel[t.id]) out.push({ name: t.name, pts: t.pts, cat: t.cat });
   for (const c of d.custom) out.push({ ...c });
   return out;
 }
@@ -1039,18 +1215,19 @@ function drawSummary() {
 function renderDraw() {
   const d = ui.draw, st = S.settings, k = ui.date;
   if (d.preview) return openModal(drawPreviewHTML(), 'wide');
-  const cats = groupBy(normalTasks(), t => t.cat || 'Other');
+  const rooms = byRoom(lotteryTasks());
   openModal(`${sheetHead('🎱 Draw tasks')}
     <p class="small muted" style="margin-top:0">${esc(fmtDay(k))} · everyone gets up to ${st.cap} pts, picked at random</p>
     <label class="f">Who's in?</label>
     <div class="chips wrap">${activePeople().map(p => `<button class="chip ${d.present[p.id] ? 'on' : ''}" style="--pc:${esc(p.color)}" data-act="drawPresent" data-id="${p.id}">${esc(p.emoji)} ${esc(p.name)} <small>${autoLoad(k, p.id)}/${st.cap}</small></button>`).join('')}</div>
-    <label class="f">Put tasks in the lottery</label>
-    ${Object.entries(cats).map(([cat, list]) => `<div class="sub">${esc(cat)}</div>${list.map(t => `<div class="pickrow"><input type="checkbox" id="dt-${t.id}" data-change="drawSel" data-id="${t.id}" ${d.sel[t.id] ? 'checked' : ''}><label for="dt-${t.id}" class="grow">${esc(t.name)}</label><span class="pts">${t.pts}</span></div>`).join('')}`).join('')}
+    <div class="row between gap"><label class="f">Put tasks in the lottery</label><button class="link small" data-act="drawClear">Untick all</button></div>
+    <p class="small muted" style="margin:0">Last draw's picks start ticked. Tap a room's “all” to tick the whole room. 🔁 Every-day tasks and ⭐ specials aren't in the lottery.</p>
+    ${rooms.map(([cat, list]) => `<div class="sub subh"><span>${esc(roomLabel(cat))}</span><button class="link small" data-act="drawCat" data-cat="${esc(cat)}">${list.every(t => d.sel[t.id]) ? 'none' : 'all'}</button></div>${list.sort((a, b) => b.pts - a.pts).map(t => `<div class="pickrow"><input type="checkbox" id="dt-${t.id}" data-change="drawSel" data-id="${t.id}" ${d.sel[t.id] ? 'checked' : ''}><label for="dt-${t.id}" class="grow">${esc(t.name)}</label><span class="pts">${t.pts}</span></div>`).join('')}`).join('')}
     <div class="sub">Blank / one-off tasks</div>
     ${d.custom.map(c => `<div class="pickrow"><span class="grow">${esc(c.name)}</span><span class="pts">${c.pts}</span><button class="icon sm" data-act="drawDelCustom" data-id="${c.id}" aria-label="Remove">✕</button></div>`).join('')}
     <div class="row gap" style="margin-top:6px"><input id="dc-name" placeholder="e.g. Clean the balcony" class="grow" maxlength="60"><input id="dc-pts" type="number" min="1" max="${MAX_NORMAL}" value="2" style="width:72px" aria-label="Points"></div>
     <div class="row gap between wrap" style="margin-top:8px"><label class="row gap small"><input type="checkbox" id="dc-save"> Save to task list</label><button class="btn sm" data-act="drawAddCustom">＋ Add</button></div>
-    <div class="drawsum"><div id="drawsum" class="small">${drawSummary()}</div><button class="btn big pink" data-act="drawSpin" style="width:100%;margin-top:8px">🎱 Spin the lottery!</button></div>`, 'wide');
+    <div class="drawsum"><div id="drawsum" class="small">${drawSummary()}</div><button class="btn big pink" data-act="drawSpin" style="width:100%;margin-top:8px">🎱 Spin the lottery!</button></div>`, 'wide', true);
 }
 function drawPreviewHTML() {
   const pv = ui.draw.preview, st = S.settings, k = ui.date;
@@ -1063,51 +1240,93 @@ function drawPreviewHTML() {
 }
 
 function addTaskModal(pid = '') {
-  const cats = groupBy(normalTasks(), t => t.cat || 'Other');
   openModal(`${sheetHead('＋ Add a task')}
     <p class="small muted" style="margin-top:0">${esc(fmtDay(ui.date))}</p>
     <label class="f">From the list</label>
-    <select id="at-tpl" data-change="atTpl"><option value="">Blank task (type it below)</option>${Object.entries(cats).map(([c, l]) => `<optgroup label="${esc(c)}">${l.map(t => `<option value="${t.id}">${esc(t.name)} · ${t.pts}</option>`).join('')}</optgroup>`).join('')}</select>
+    <select id="at-tpl" data-change="atTpl"><option value="">Blank task (type it below)</option>${byRoom(lotteryTasks()).map(([c, l]) => `<optgroup label="${esc(roomLabel(c))}">${l.map(t => `<option value="${t.id}">${esc(t.name)} · ${t.pts}</option>`).join('')}</optgroup>`).join('')}</select>
     <div class="row gap"><div class="grow"><label class="f">Task</label><input id="at-name" maxlength="60" placeholder="What needs doing?"></div><div style="width:84px"><label class="f">Points</label><input id="at-pts" type="number" min="1" max="${MAX_NORMAL}" value="2"></div></div>
     <label class="f">Who?</label><select id="at-who"><option value="">🫧 Up for grabs</option>${activePeople().map(p => `<option value="${p.id}" ${p.id === pid ? 'selected' : ''}>${esc(p.emoji)} ${esc(p.name)} (${autoLoad(ui.date, p.id)}/${S.settings.cap} assigned)</option>`).join('')}</select>
     <label class="f">Type</label><select id="at-kind"><option value="auto">Assigned (counts toward the ${S.settings.cap}-pt limit and the ${S.settings.goodPct}%)</option><option value="extra">Extra (volunteered, bonus points)</option></select>
-    <p class="small muted">Big weekly jobs go in ⭐ Special tasks instead.</p>
+    <p class="small muted">Big weekly or monthly jobs go in ⭐ Special tasks instead.</p>
     <button class="btn big pink" data-act="addTaskSave" style="width:100%;margin-top:10px">Add task</button>`);
 }
 
+// What this task's owner can do under the swap rules.
+function exchangeBlock(t, k, p) {
+  const args = `data-k="${k}" data-id="${t.id}"`, size = exchangeSize(t);
+  if (!size) return `<div class="note"><b>🫳 Let go</b><p class="small" style="margin:4px 0 8px">Extras can be let go anytime. It goes back to Up for grabs.</p>
+    <button class="btn sm" data-act="letGo" ${args}>🫳 Let go</button></div>`;
+  const st = S.settings, r = exchangeReady(p, size, k), passes = swapPasses(p.id).length, can = r.ok || passes;
+  const range = size === 'big' ? `${st.bigFrom}+ pts` : `1–${st.bigFrom - 1} pts`;
+  const status = r.ok ? '✓ Ready now.' : `Next one on ${fmtShort(r.next)}.` + (passes ? ` Or use a 🎟️ swap pass (${esc(p.name)} has ${passes}).` : '');
+  return `<div class="note"><b>🤝 Swap or let go</b>
+    <p class="small" style="margin:4px 0 8px">${size === 'big' ? 'Big' : 'Small'} task (${range}): ${esc(p.name)} can swap or let go of one every ${plural(exchangeDays(size), 'day')}. <b>${esc(status)}</b></p>
+    <div class="row gap wrap"><button class="btn sm lav" data-act="swapPick" ${args} ${can ? '' : 'disabled'}>🔄 Swap with…</button><button class="btn sm" data-act="letGo" ${args} ${can ? '' : 'disabled'}>🫳 Let go</button>${!r.ok && passes ? '<span class="small muted">uses a pass</span>' : ''}</div></div>`;
+}
 function taskMenu(k, id) {
   const t = findTask(k, id); if (!t) return;
-  const cap = S.settings.cap;
-  const kl = { auto: 'Assigned', extra: 'Extra', special: '⭐ Special', open: 'Up for grabs' }[t.kind];
+  const cap = S.settings.cap, owner = t.who && person(t.who), daily = t.src === 'daily';
+  const kl = daily ? '🔁 Every day' : { auto: 'Assigned', extra: 'Extra', special: '⭐ Special', open: 'Up for grabs' }[t.kind];
+  const canExchange = owner && t.status === 'todo' && !daily;
   openModal(`${sheetHead(esc(t.name))}
-    <p class="small muted" style="margin-top:0">${kl} · ${t.who ? esc(person(t.who)?.name) : 'nobody yet'}</p>
+    <p class="small muted" style="margin-top:0">${kl} · ${owner ? esc(owner.name) : 'nobody yet'} · ${esc(fmtShort(k))}</p>
+    ${canExchange ? exchangeBlock(t, k, owner) : ''}
     <label class="f">Points for this task today</label>
     <div class="row gap"><span class="stepper"><button class="icon" data-act="dayTaskPts" data-k="${k}" data-id="${t.id}" data-d="-1" ${t.pts <= 1 ? 'disabled' : ''} aria-label="Fewer points">−</button><span class="pts" style="font-size:1.1rem">${t.pts}</span><button class="icon" data-act="dayTaskPts" data-k="${k}" data-id="${t.id}" data-d="1" ${t.pts >= MAX_NORMAL && t.kind !== 'special' ? 'disabled' : ''} aria-label="More points">+</button></span><span class="small muted">To change it for good, use ⚙️ Setup → Tasks.</span></div>
-    <label class="f">Give it to</label>
-    <div class="chips wrap">${activePeople().map(p => `<button class="chip ${t.who === p.id ? 'on' : ''}" style="--pc:${esc(p.color)}" data-act="moveTask" data-k="${k}" data-id="${t.id}" data-to="${p.id}">${esc(p.emoji)} ${esc(p.name)} <small>${autoLoad(k, p.id, t.id)}/${cap}</small></button>`).join('')}
-      <button class="chip ${!t.who ? 'on' : ''}" data-act="moveTask" data-k="${k}" data-id="${t.id}" data-to="">🫧 Up for grabs</button></div>
-    <p class="small muted">If it doesn't fit under someone's ${cap}-pt limit it becomes an extra for them.</p>
+    <details style="margin-top:14px" ${canExchange ? '' : 'open'}><summary class="small">👑 Move it (game master, no swap rules)</summary>
+      <div class="chips wrap" style="margin-top:8px">${activePeople().map(p => `<button class="chip ${t.who === p.id ? 'on' : ''}" style="--pc:${esc(p.color)}" data-act="moveTask" data-k="${k}" data-id="${t.id}" data-to="${p.id}">${esc(p.emoji)} ${esc(p.name)}${daily ? '' : ` <small>${autoLoad(k, p.id, t.id)}/${cap}</small>`}</button>`).join('')}
+        <button class="chip ${!t.who ? 'on' : ''}" data-act="moveTask" data-k="${k}" data-id="${t.id}" data-to="">${daily ? '🔁 Nobody yet' : '🫧 Up for grabs'}</button></div>
+      ${daily ? '' : `<p class="small muted">If it doesn't fit under someone's ${cap}-pt limit it becomes an extra for them.</p>`}</details>
     <div class="row gap wrap" style="margin-top:12px">
-      ${t.who ? `<button class="btn" data-act="excuseTask" data-k="${k}" data-id="${t.id}">${t.status === 'excused' ? '↩ Un-excuse' : '🙅 Excuse (doesn\'t count)'}</button>` : ''}
+      ${t.who && !daily ? `<button class="btn" data-act="excuseTask" data-k="${k}" data-id="${t.id}">${t.status === 'excused' ? '↩ Un-excuse' : '🙅 Excuse (doesn\'t count)'}</button>` : ''}
       <button class="btn danger" data-act="delTask" data-k="${k}" data-id="${t.id}">Delete</button></div>`);
+}
+function swapModal(k, id) {
+  const t = findTask(k, id), p = t && person(t.who); if (!p) return;
+  const day = S.days[k], cap = S.settings.cap, myLoad = autoLoad(k, p.id);
+  const row = (x, o) => {
+    const mine = myLoad - t.pts + x.pts, theirs = o ? autoLoad(k, o.id) - x.pts + t.pts : null;
+    const fmt = (n, who) => `${esc(who)} → ${n}/${cap}${n > cap ? ' ⚠️' : ''}`;
+    return `<div class="lrow"><span class="grow small"><b>${esc(x.name)}</b><br><span class="muted">${fmt(mine, p.name)}${o ? ' · ' + fmt(theirs, o.name) : ''}</span></span><span class="pts">${x.pts}</span><button class="btn sm lav" data-act="swapGo" data-k="${k}" data-id="${t.id}" data-with="${x.id}">Swap</button></div>`;
+  };
+  const people = activePeople().filter(o => o.id !== p.id).map(o => {
+    const list = day.tasks.filter(x => x.who === o.id && x.kind === 'auto' && x.status === 'todo');
+    return list.length ? `<div class="sub">${esc(o.emoji)} ${esc(o.name)}</div>${list.map(x => row(x, o)).join('')}` : '';
+  }).join('');
+  const pool = day.tasks.filter(x => !x.who && x.kind === 'open' && x.src !== 'daily' && x.status === 'todo');
+  openModal(`${sheetHead('🔄 Swap “' + esc(t.name) + '”')}
+    <p class="small muted" style="margin-top:0">${esc(p.name)} gives away this ${t.pts}-pt task and takes one of these instead. Only swap with someone who agrees 🤝</p>
+    ${people}${pool.length ? `<div class="sub">🫧 From Up for grabs</div>${pool.map(x => row(x, null)).join('')}` : ''}
+    ${people || pool.length ? '' : '<p class="muted">There\'s nothing to swap with on this day.</p>'}`);
+}
+function dailyDoneModal(k, id) {
+  const t = findTask(k, id); if (!t) return;
+  // Whoever usually does this one comes first.
+  const count = {}; for (const d of Object.values(S.days)) for (const x of d.tasks) if (x.name === t.name && x.status === 'done' && x.who) count[x.who] = (count[x.who] || 0) + 1;
+  const ppl = activePeople().slice().sort((a, b) => (count[b.id] || 0) - (count[a.id] || 0));
+  openModal(`${sheetHead('Who did it?')}<p class="small muted" style="margin-top:0">${esc(t.name)} · ${t.pts} pt${t.pts === 1 ? '' : 's'}</p>
+    <div class="chips wrap">${ppl.map(p => `<button class="chip" style="--pc:${esc(p.color)}" data-act="dailyDoneFor" data-k="${k}" data-id="${t.id}" data-p="${p.id}">${esc(p.emoji)} ${esc(p.name)}</button>`).join('')}</div>`);
 }
 function specialMenu(id) {
   const s = findSpecial(id); if (!s) return;
   openModal(`${sheetHead('⭐ ' + esc(s.name))}
-    <p class="small muted" style="margin-top:0">${s.pts} pts · week of ${esc(fmtShort(s.week))} · ${s.status === 'done' ? 'done' : s.who ? 'claimed' : 'up for grabs'}</p>
+    <p class="small muted" style="margin-top:0">${s.pts} pts · ${s.per === 'month' ? 'this month' : 'this week'}, until ${esc(fmtShort(s.to))} · ${s.status === 'done' ? 'done' : s.who ? 'claimed' : 'up for grabs'}</p>
     <label class="f">Give it to</label>
     <div class="chips wrap">${activePeople().map(p => `<button class="chip ${s.who === p.id ? 'on' : ''}" style="--pc:${esc(p.color)}" data-act="claimSpecialFor" data-id="${s.id}" data-p="${p.id}">${esc(p.emoji)} ${esc(p.name)}</button>`).join('')}
-      <button class="chip ${!s.who ? 'on' : ''}" data-act="claimSpecialFor" data-id="${s.id}" data-p="">🫧 Up for grabs</button></div>
-    <div class="row gap wrap" style="margin-top:14px"><button class="btn danger" data-act="despawnSpecial" data-id="${s.id}">Remove this week's task</button></div>`);
+      <button class="chip ${!s.who ? 'on' : ''}" data-act="claimSpecialFor" data-id="${s.id}" data-p="">🫳 Let go (up for grabs)</button></div>
+    <p class="small muted">Specials are volunteered, so letting one go is always fine.</p>
+    <div class="row gap wrap" style="margin-top:14px"><button class="btn danger" data-act="despawnSpecial" data-id="${s.id}">Take it down for now</button></div>`);
 }
 function spawnModal() {
-  const w = weekStartKey(ui.date), have = new Set(S.specials.filter(s => s.week === w).map(s => s.name));
-  openModal(`${sheetHead('⭐ Add a special task')}
-    <p class="small muted" style="margin-top:0">For the week of ${esc(fmtShort(w))}. Anyone can grab it; it disappears when the week ends if nobody does.</p>
+  const per = ui.spawnPer || 'week', k = ui.date, to = perRange(per, k)[1];
+  const have = new Set(S.specials.filter(s => s.from <= k && s.to >= k).map(s => s.name));
+  openModal(`${sheetHead('⭐ Put up a special task')}
+    <div class="seg"><button class="${per === 'week' ? 'on' : ''}" data-act="spawnPer" data-v="week">For this week</button><button class="${per === 'month' ? 'on' : ''}" data-act="spawnPer" data-v="month">For this month</button></div>
+    <p class="small muted">Anyone can grab it. If nobody does, it disappears after ${esc(fmtShort(to))}.</p>
     ${specialTasks().sort((a, b) => b.pts - a.pts).map(t => `<div class="lrow"><span class="grow small"><b>${esc(t.name)}</b>${have.has(t.name) ? ' <span class="muted">· already up</span>' : ''}</span><span class="pts">${t.pts}</span><button class="btn sm lav" data-act="spawnSpecialGo" data-id="${t.id}">Add</button></div>`).join('') || '<p class="muted small">No special tasks in your list yet.</p>'}
     <div class="sub">Or a one-off</div>
     <div class="row gap"><input id="sp-name" class="grow" maxlength="60" placeholder="e.g. Clean the balcony"><input id="sp-pts" type="number" min="${SPECIAL_MIN}" max="${SPECIAL_MAX}" value="${SPECIAL_MIN}" style="width:72px" aria-label="Points"></div>
-    <button class="btn big pink" data-act="spawnCustom" style="width:100%;margin-top:10px">Add one-off special</button>`);
+    <button class="btn big pink" data-act="spawnCustom" style="width:100%;margin-top:10px">Put up one-off special</button>`, '', true);
 }
 
 function addPeopleModal() {
@@ -1145,29 +1364,33 @@ function badgeModal(id) {
     <button class="btn big pink" data-act="saveBadge" data-id="${p.id}" style="width:100%;margin-top:14px">Give badge</button>
     ${(p.badges || []).length ? `<div class="sub">Their special badges</div>${p.badges.map((b, i) => `<div class="lrow"><span class="e">${esc(b.e)}</span><span class="grow small">${esc(b.n)}</span><button class="icon sm" data-act="delBadge" data-id="${p.id}" data-i="${i}" aria-label="Remove">✕</button></div>`).join('')}` : ''}`);
 }
-function tplModal(id) {
-  const t = S.tasks.find(x => x.id === id) || { id: '', name: '', pts: 2, cat: '', special: false };
-  const cats = [...new Set(normalTasks().map(x => x.cat).filter(Boolean))];
+const opts = (obj, cur) => Object.entries(obj).map(([k, l]) => `<option value="${k}" ${k === cur ? 'selected' : ''}>${esc(l)}</option>`).join('');
+function tplModal(id, mode0) {
+  const t = S.tasks.find(x => x.id === id) || { id: '', name: '', pts: isSpecialMode(mode0) ? SPECIAL_MIN : 2, cat: '', mode: MODES[mode0] ? mode0 : 'draw' };
+  const cats = [...new Set([...Object.keys(ROOMS), ...S.tasks.map(x => x.cat).filter(Boolean)])];
+  const [lo, hi] = ptsRange(t.mode);
   openModal(`${sheetHead(t.id ? 'Edit task' : 'New task')}
     <label class="f">Task</label><input id="tp-name" value="${esc(t.name)}" maxlength="60" placeholder="e.g. Clean the balcony">
-    <div class="grid2"><div><label class="f">Points</label><input id="tp-pts" type="number" min="1" max="${SPECIAL_MAX}" value="${t.pts}"></div>
-    <div><label class="f">Category</label><input id="tp-cat" value="${esc(t.special ? '' : t.cat)}" list="cats" maxlength="24" placeholder="e.g. Kitchen"><datalist id="cats">${cats.map(c => `<option value="${esc(c)}">`).join('')}</datalist></div></div>
-    <label class="row gap" style="margin-top:12px"><input type="checkbox" id="tp-special" ${t.special ? 'checked' : ''}> <span class="small"><b>⭐ Special task</b>: a big weekly job worth ${SPECIAL_MIN}–${SPECIAL_MAX} pts that anyone can grab, instead of going in the daily draw</span></label>
-    <p class="small muted">Normal tasks: 1 = a couple of minutes · 2 = about 10 min · 3 = 20–30 min · 4 = long or gross · 5 = the hardest everyday jobs.</p>
+    <label class="f">How does it come up?</label><select id="tp-mode" data-change="tpMode">${opts(MODES, t.mode)}</select>
+    <div class="grid2"><div><label class="f">Points <span id="tp-range" class="muted small">(${lo}–${hi})</span></label><input id="tp-pts" type="number" min="${lo}" max="${hi}" value="${t.pts}"></div>
+    <div><label class="f">Room</label><input id="tp-cat" value="${esc(t.cat)}" list="cats" maxlength="24" placeholder="e.g. Kitchen"><datalist id="cats">${cats.map(c => `<option value="${esc(c)}">`).join('')}</datalist></div></div>
+    <p class="small muted">Points: 1 = a couple of minutes · 2 = about 10 min · 3 = 20–30 min · 4 = long or gross · 5 = the hardest everyday jobs · ⭐ ${SPECIAL_MIN}–${SPECIAL_MAX} = big weekly or monthly jobs.</p>
     <div class="row gap wrap" style="margin-top:12px"><button class="btn big pink" data-act="saveTpl" data-id="${t.id}">Save</button>${t.id ? `<button class="btn danger" data-act="delTpl" data-id="${t.id}">Delete</button>` : ''}</div>`);
 }
+const fmtMins = m => m < 60 ? `${m} minutes` : m % 60 === 0 ? `${m / 60} hour${m === 60 ? '' : 's'}` : m % 60 === 30 ? `${Math.floor(m / 60)}½ hours` : `${Math.floor(m / 60)} h ${m % 60} min`;
 function rewardModal(id) {
   const r = S.rewards.find(x => x.id === id) || { id: '', emoji: '🎁', name: '', cost: 20, stock: null, refill: 'none', expiry: '7d', kind: 'normal', on: true };
-  const opts = (obj, cur) => Object.entries(obj).map(([k, l]) => `<option value="${k}" ${k === cur ? 'selected' : ''}>${l}</option>`).join('');
   openModal(`${sheetHead(r.id ? 'Edit reward' : 'New reward')}
+    <label class="f">Type</label><select id="rw-k" data-change="rwKind">${opts(KINDS, r.kind)}</select>
+    <div id="rw-time" ${r.kind === 'time' ? '' : 'hidden'}><label class="f">How many minutes?</label>
+      <div class="row gap"><input id="rw-m" type="number" min="5" step="5" value="${r.mins || 30}" data-input="rwMins" style="width:110px"><span class="small muted">The name and price fill in for you (1 pt per 5 minutes). Change them if you like.</span></div></div>
     <div class="row gap"><div style="width:80px"><label class="f">Emoji</label><input id="rw-e" value="${esc(r.emoji)}" maxlength="4"></div><div class="grow"><label class="f">Reward</label><input id="rw-n" value="${esc(r.name)}" maxlength="80" placeholder="e.g. Pick the weekend activity"></div></div>
     <div class="grid2">
-      <div><label class="f">Price (points)</label><input id="rw-c" type="number" min="1" value="${r.cost}"></div>
+      <div><label class="f">Price (points)</label><input id="rw-c" type="number" min="1" value="${r.cost}" data-input="rwTouch"></div>
       <div><label class="f">Stock <span class="muted small">(empty = unlimited)</span></label><input id="rw-s" type="number" min="0" value="${unlimited(r) ? '' : r.stock}"></div>
       <div><label class="f">Stock refills</label><select id="rw-rf">${opts(REFILL, r.refill)}</select></div>
       <div><label class="f">Valid for</label><select id="rw-x">${opts(EXPIRY, r.expiry)}</select></div>
     </div>
-    <label class="f">Type</label><select id="rw-k">${opts(KINDS, r.kind)}</select>
     <p class="small muted">A full week of assigned tasks is at most ${S.settings.cap * 7} pts, so price things that cost money higher. Under ${S.settings.rareAt} pts shows blue, ${S.settings.rareAt}+ red, ${S.settings.violetAt}+ violet.</p>
     <label class="row gap" style="margin-top:8px"><input type="checkbox" id="rw-on" ${r.on !== false ? 'checked' : ''}> <b class="small">Show in the shop</b></label>
     <div class="row gap wrap" style="margin-top:16px"><button class="btn big pink" data-act="saveReward" data-id="${r.id}">Save</button>${r.id ? `<button class="btn danger" data-act="delReward" data-id="${r.id}">Delete</button>` : ''}</div>`);
@@ -1208,7 +1431,8 @@ const ADMIN = new Set(['openDraw', 'openAddTask', 'openAddTaskFor', 'toggleTask'
   'toggleSpecial', 'claimSpecial', 'claimSpecialFor', 'specialMenu', 'despawnSpecial', 'spawnSpecial', 'spawnSpecialGo', 'spawnCustom',
   'buy', 'buyGo', 'useItem', 'useFreeDay', 'refundItem', 'addPerson', 'quickAdd', 'addPeopleSave', 'removePerson', 'undoRemove', 'deletePerson', 'deletePersonGo', 'editPerson', 'savePerson', 'restorePerson',
   'adjustPerson', 'saveAdjust', 'badgePerson', 'saveBadge', 'delBadge', 'editTpl', 'saveTpl', 'delTpl', 'tplPts', 'editReward', 'saveReward', 'delReward', 'restockAll', 'saveRules',
-  'exportData', 'importData', 'resetAll', 'resetConfirm', 'restoreGo', 'setPin', 'clearPin', 'addTaskSave', 'drawSpin', 'drawConfirm']);
+  'exportData', 'importData', 'resetAll', 'resetConfirm', 'restoreGo', 'setPin', 'clearPin', 'addTaskSave', 'drawSpin', 'drawConfirm',
+  'letGo', 'swapPick', 'swapGo', 'undoExchange', 'dailyDone', 'dailyDoneFor', 'drawCat', 'drawClear', 'undoTpl', 'spawnPer']);
 
 const A = {
   tab: d => { ui.tab = d.tab; closeModal(); render(); window.scrollTo(0, 0); },
@@ -1217,8 +1441,8 @@ const A = {
   selPerson: d => { ui.person = d.id; render(); },
   badgeP: d => { ui.badgeP = d.id; render(); },
   board: d => { ui.board = d.v; render(); },
-  day: d => { ui.date = addDays(ui.date, int(d.d)); render(); },
-  dayToday: () => { ui.date = todayKey(); render(); },
+  day: d => { ui.date = addDays(ui.date, int(d.d)); if (ensureRecurring()) save(); else render(); },
+  dayToday: () => { ui.date = todayKey(); if (ensureRecurring()) save(); else render(); },
   refresh: () => viewerLoad(true),
   gmLogin: () => { ui.tab = 'setup'; ui.setupOpen.login = true; render(); window.scrollTo(0, 0); },
 
@@ -1306,9 +1530,15 @@ const A = {
     closeModal(); playLotto(chosen.length, renderDraw);
   },
   drawBack: () => { ui.draw.preview = null; renderDraw(); },
+  drawCat: d => {
+    const list = lotteryTasks().filter(t => (t.cat || 'Other') === d.cat), all = list.every(t => ui.draw.sel[t.id]);
+    list.forEach(t => { ui.draw.sel[t.id] = !all; }); renderDraw();
+  },
+  drawClear: () => { ui.draw.sel = {}; renderDraw(); },
   drawConfirm: () => {
     const pv = ui.draw.preview, day = getDay(ui.date);
     pv.forEach(c => day.tasks.push(mkTask(c)));
+    S.drawPicks = Object.keys(ui.draw.sel).filter(id => ui.draw.sel[id]);
     log(null, `${plural(pv.length, 'task')} drawn for ${fmtShort(ui.date)}`, '🎱');
     ui.draw = null; closeModal(); save(); toast('Tasks assigned! ✨');
   },
@@ -1326,8 +1556,43 @@ const A = {
   toggleTask: d => {
     const t = findTask(d.k, d.id); if (!t) return;
     if (t.status === 'excused') t.status = 'todo';
+    else if (t.src === 'daily' && t.status === 'done') { setDone(t, false); t.who = null; t.kind = 'open'; } // back to "Every day"
     else setDone(t, t.status !== 'done');
     save();
+  },
+  dailyDone: d => dailyDoneModal(d.k, d.id),
+  dailyDoneFor: d => {
+    const t = findTask(d.k, d.id); if (!t) return;
+    t.who = d.p; t.kind = 'extra'; setDone(t, true); closeModal(); save();
+  },
+  letGo: d => {
+    const t = findTask(d.k, d.id), p = t && person(t.who); if (!p || t.status !== 'todo') return;
+    const undo = spendExchange(p, t, d.k); if (!undo) return toast(`${p.name} has to wait to let go of another task like this`);
+    ui.lastExchange = { ...undo, k: d.k, tasks: [{ ...t }], text: `let go of “${t.name}” (now up for grabs)` };
+    t.who = null; t.kind = 'open';
+    log(p.id, ui.lastExchange.text, '🫳'); closeModal(); save();
+    toast(`“${t.name}” is up for grabs${undo.passId ? ' (used a swap pass)' : ''}`, { label: 'Undo', act: 'undoExchange' });
+  },
+  swapPick: d => swapModal(d.k, d.id),
+  swapGo: d => {
+    const t = findTask(d.k, d.id), x = findTask(d.k, d.with), p = t && person(t.who);
+    if (!p || !x || t.status !== 'todo' || x.status !== 'todo') return;
+    const undo = spendExchange(p, t, d.k); if (!undo) return toast(`${p.name} has to wait to swap another task like this`);
+    const o = x.who && person(x.who);
+    const text = o ? `swapped “${t.name}” with ${o.name}'s “${x.name}”` : `swapped “${t.name}” for “${x.name}” from Up for grabs`;
+    ui.lastExchange = { ...undo, k: d.k, tasks: [{ ...t }, { ...x }], text };
+    t.who = x.who || null; t.kind = o ? 'auto' : 'open';
+    x.who = p.id; x.kind = 'auto';
+    log(p.id, text, '🔄'); closeModal(); save();
+    toast(`Swapped 🔄${undo.passId ? ' (used a swap pass)' : ''}`, { label: 'Undo', act: 'undoExchange' });
+  },
+  undoExchange: () => {
+    const u = ui.lastExchange, p = u && person(u.pid); if (!p) return;
+    for (const old of u.tasks) { const t = findTask(u.k, old.id); if (t) Object.assign(t, { who: old.who, kind: old.kind, status: old.status }); }
+    p.swaps = u.swaps;
+    const pass = u.passId && S.items.find(i => i.id === u.passId); if (pass) { pass.status = 'active'; delete pass.usedAt; }
+    const i = S.log.findIndex(l => l.pid === p.id && l.text === u.text); if (i > -1) S.log.splice(i, 1);
+    ui.lastExchange = null; save(); toast('Undone');
   },
   claimTask: d => {
     const t = findTask(d.k, d.id); if (!t) return;
@@ -1353,7 +1618,8 @@ const A = {
     const t = findTask(d.k, d.id); if (!t) return;
     if (t.status === 'done') setDone(t, false);
     if (t.status === 'excused') t.status = 'todo';
-    if (!d.to) { t.who = null; if (t.kind !== 'special') t.kind = 'open'; }
+    if (t.src === 'daily') { t.who = d.to || null; t.kind = d.to ? 'extra' : 'open'; }
+    else if (!d.to) { t.who = null; if (t.kind !== 'special') t.kind = 'open'; }
     else {
       t.who = d.to;
       if (t.kind !== 'special') {
@@ -1415,13 +1681,14 @@ const A = {
     S.specials = S.specials.filter(x => x.id !== d.id); closeModal(); save(); toast('Special task removed');
   },
   spawnSpecial: () => spawnModal(),
+  spawnPer: d => { ui.spawnPer = d.v; spawnModal(); },
   spawnSpecialGo: d => {
     const t = S.tasks.find(x => x.id === d.id); if (!t) return;
-    S.specials.push(mkSpecial(t.name, t.pts, weekStartKey(ui.date))); closeModal(); save(); toast('⭐ Special task is up for grabs');
+    S.specials.push(mkSpecial(t.name, t.pts, ui.spawnPer || 'week', ui.date, t.id)); closeModal(); save(); toast('⭐ Special task is up for grabs');
   },
   spawnCustom: () => {
     const name = val('sp-name').trim(); if (!name) return toast('Name the task first');
-    S.specials.push(mkSpecial(name, clamp(int(val('sp-pts'), SPECIAL_MIN), SPECIAL_MIN, SPECIAL_MAX), weekStartKey(ui.date)));
+    S.specials.push(mkSpecial(name, clamp(int(val('sp-pts'), SPECIAL_MIN), SPECIAL_MIN, SPECIAL_MAX), ui.spawnPer || 'week', ui.date));
     closeModal(); save(); toast('⭐ Special task is up for grabs');
   },
 
@@ -1465,30 +1732,43 @@ const A = {
   },
 
   /* setup */
-  editTpl: d => tplModal(d.id),
+  editTpl: d => tplModal(d.id, d.mode),
   tplPts: d => {
     const t = S.tasks.find(x => x.id === d.id); if (!t) return;
-    const [lo, hi] = t.special ? [SPECIAL_MIN, SPECIAL_MAX] : [1, MAX_NORMAL];
-    t.pts = clamp(t.pts + int(d.d), lo, hi); ui.setupOpen.tasks = true; save();
+    t.pts = clamp(t.pts + int(d.d), ...ptsRange(t.mode)); refreshInstances(t); ui.setupOpen.tasks = true; save();
   },
   saveTpl: d => {
     const name = val('tp-name').trim(); if (!name) return toast('Name the task');
-    const special = $('#tp-special').checked;
-    const [lo, hi] = special ? [SPECIAL_MIN, SPECIAL_MAX] : [1, MAX_NORMAL];
+    const mode = MODES[val('tp-mode')] ? val('tp-mode') : 'draw', [lo, hi] = ptsRange(mode);
     const raw = int(val('tp-pts'), lo), pts = clamp(raw, lo, hi);
-    if (pts !== raw) toast(special ? `Special tasks are ${SPECIAL_MIN}–${SPECIAL_MAX} pts, so it's ${pts}` : `Normal tasks go up to ${MAX_NORMAL} pts. Tick ⭐ Special for bigger jobs.`);
-    const data = { name, pts, cat: special ? 'Special' : (val('tp-cat').trim() || 'Other'), special };
-    const t = S.tasks.find(x => x.id === d.id);
-    if (t) Object.assign(t, data); else S.tasks.push({ id: uid(), ...data });
-    ui.setupOpen.tasks = true; closeModal(); save();
+    if (pts !== raw) toast(isSpecialMode(mode) ? `⭐ Specials are ${lo}–${hi} pts, so it's ${pts}` : `Everyday tasks go up to ${hi} pts. Make it a ⭐ special for bigger jobs.`);
+    const data = { name, pts, cat: val('tp-cat').trim() || 'Other', mode };
+    let t = S.tasks.find(x => x.id === d.id);
+    if (t) Object.assign(t, data); else { t = { id: uid(), ...data }; S.tasks.push(t); }
+    refreshInstances(t); ensureRecurring();
+    ui.setupOpen.tasks = true; ui.setupOpen['m-' + mode] = true; closeModal(); save();
   },
-  delTpl: d => { S.tasks = S.tasks.filter(t => t.id !== d.id); closeModal(); save(); },
+  delTpl: d => {
+    const i = S.tasks.findIndex(t => t.id === d.id); if (i < 0) return;
+    const t = S.tasks[i], removed = removeInstances(t.id);
+    S.tasks.splice(i, 1); ui.lastTpl = { t, i, removed };
+    ui.setupOpen.tasks = true; closeModal(); save();
+    toast(`“${t.name}” removed`, { label: 'Undo', act: 'undoTpl' });
+  },
+  undoTpl: () => {
+    const u = ui.lastTpl; if (!u) return;
+    S.tasks.splice(Math.min(u.i, S.tasks.length), 0, u.t);
+    u.removed.days.forEach(({ k, gone }) => getDay(k).tasks.push(...gone));
+    S.specials.push(...u.removed.specials);
+    ui.lastTpl = null; save(); toast('Task is back');
+  },
   editReward: d => rewardModal(d.id),
   saveReward: d => {
     const name = val('rw-n').trim(); if (!name) return toast('Name the reward');
     const cost = int(val('rw-c'), 0); if (cost < 1) return toast('Give it a price in points');
     const sraw = val('rw-s').trim();
-    const data = { emoji: val('rw-e').trim() || '🎁', name, cost, stock: sraw === '' ? null : Math.max(0, int(sraw)), refill: val('rw-rf'), expiry: val('rw-x'), kind: val('rw-k'), on: $('#rw-on').checked };
+    const kind = KINDS[val('rw-k')] ? val('rw-k') : 'normal';
+    const data = { emoji: val('rw-e').trim() || '🎁', name, cost, stock: sraw === '' ? null : Math.max(0, int(sraw)), refill: val('rw-rf'), expiry: val('rw-x'), kind, mins: kind === 'time' ? clamp(int(val('rw-m'), 30), 1, 1440) : undefined, on: $('#rw-on').checked };
     let r = S.rewards.find(x => x.id === d.id);
     if (r) { const stockChanged = r.stock !== data.stock; Object.assign(r, data); if (stockChanged) { r.left = r.stock; r.period = periodOf(r); } }
     else { r = { id: uid(), ...data, left: data.stock, period: null }; r.period = periodOf(r); S.rewards.push(r); }
@@ -1498,7 +1778,8 @@ const A = {
   restockAll: () => { S.rewards.forEach(r => { r.left = r.stock; r.period = periodOf(r); }); save(); toast('Everything restocked ✨'); },
   saveRules: () => {
     const st = S.settings;
-    st.cap = Math.max(1, int(val('s-cap'), 8)); st.specialsPerWeek = clamp(int(val('s-spw'), 2), 0, 10);
+    st.cap = Math.max(1, int(val('s-cap'), 8));
+    st.swapSmallDays = Math.max(0, int(val('s-sws'), 2)); st.swapBigDays = Math.max(0, int(val('s-swb'), 4)); st.bigFrom = clamp(int(val('s-big'), 4), 1, MAX_NORMAL);
     st.goodPct = clamp(int(val('s-gpct'), 80), 0, 100); st.goodDays = Math.max(0, int(val('s-gdays'), 2)); st.goodWindow = Math.max(1, int(val('s-gwin'), 7));
     st.weekStart = int(val('s-wk'), 1);
     st.rareAt = Math.max(1, int(val('s-rare'), 25)); st.violetAt = Math.max(st.rareAt + 1, int(val('s-violet'), 100));
@@ -1512,7 +1793,7 @@ const A = {
   importData: () => $('#importFile').click(),
   restoreGo: () => { S = migrate(ui.remote); ui.remote = null; ui.person = null; closeModal(); save(); toast('Backup restored'); },
   resetAll: () => openModal(`${sheetHead('Reset everything?')}<p>This wipes housemates, tasks, rewards and history${getMode() === 'cloud' ? ', here <b>and online</b>' : ''}. Download a backup first if you might want it back.</p><button class="btn big danger" data-act="resetConfirm" style="width:100%">Yes, start over</button>`),
-  resetConfirm: () => { S = defaultState(); ui.person = null; closeModal(); ensureWeeklySpecials(); save(); toast('Fresh start ✨'); },
+  resetConfirm: () => { S = defaultState(); ui.person = null; closeModal(); ensureRecurring(); save(); toast('Fresh start ✨'); },
   setPin: () => { const pin = val('pin').trim(); if (pin.length < 3) return toast('Use at least 3 digits'); store.setItem(LS_PIN, pin); session.setItem(SS_UNLOCK, '1'); render(); toast('PIN set. Tap 🔓 at the top to lock.'); },
   clearPin: () => { store.removeItem(LS_PIN); render(); toast('PIN removed'); },
   lock: () => { session.setItem(SS_UNLOCK, '0'); closeModal(); render(); toast('Locked 🔒'); },
@@ -1530,7 +1811,8 @@ const A = {
     if (!/^(github_pat_|ghp_)/.test(token)) return fail('That doesn\'t look like a key. It should start with github_pat_. Copy it again from GitHub.');
     const c = { owner, repo, branch: DATA_BRANCH, path: DATA_PATH, token };
     // In view-only mode this device was just showing the online game, so there's nothing of its own to keep.
-    const fresh = getMode() === 'viewer' || (!S.people.length && !Object.keys(S.days).length);
+    // Every-day tasks appear on their own, so they don't count as "a game in progress".
+    const fresh = getMode() === 'viewer' || (!S.people.length && !Object.values(S.days).some(d => d.tasks.some(t => t.src !== 'daily')));
     el.disabled = true; el.textContent = 'Connecting…';
     try {
       const { res, body } = await gh(c, '');
@@ -1552,14 +1834,14 @@ const A = {
         openModal(`${sheetHead('Found a game online')}<p>There's already a game in that repo (${plural((r.data.people || []).length, 'player')}, last saved ${esc(new Date(r.data.updatedAt || 0).toLocaleString())}). Which one do you want?</p>${warn}
           <div class="row gap wrap"><button class="btn big lav" data-act="useRemote">Use the online game</button><button class="btn big" data-act="keepLocal">Replace it with this device's game</button></div>`);
       }
-      if (ensureWeeklySpecials()) save(); else render();
+      if (ensureRecurring()) save(); else render();
     } catch (e) { fail(friendlyGhError(e, c)); }
   },
   pasteToken: async () => {
     try { const t = (await navigator.clipboard.readText()).trim(); if (!t) throw new Error('empty'); $('#gh-token').value = t; toast('Pasted ✓'); }
     catch { $('#gh-token')?.focus(); toast('Long-press the box and choose Paste'); }
   },
-  useRemote: () => { S = migrate(ui.remote); ui.remote = null; writeLocal(); sync.syncedAt = S.updatedAt; sync.status = 'ok'; closeModal(); if (ensureWeeklySpecials()) save(); else render(); toast('Loaded the online game'); },
+  useRemote: () => { S = migrate(ui.remote); ui.remote = null; writeLocal(); sync.syncedAt = S.updatedAt; sync.status = 'ok'; closeModal(); if (ensureRecurring()) save(); else render(); toast('Loaded the online game'); },
   keepLocal: () => { ui.remote = null; S.updatedAt = Date.now(); writeLocal(); sync.syncedAt = 0; closeModal(); schedulePush(50); render(); },
   syncNow: () => { if (getMode() === 'cloud') { if (sync.status === 'error' || sync.status === 'offline') schedulePush(50); else cloudPull(); } },
   disconnect: () => { cloud = { owner: cloud.owner, repo: cloud.repo }; store.setItem(LS_CLOUD, JSON.stringify(cloud)); sync.status = 'idle'; render(); toast('This device is no longer syncing'); },
@@ -1569,6 +1851,28 @@ const A = {
 const C = { // change handlers
   drawSel: el => { ui.draw.sel[el.dataset.id] = el.checked; $('#drawsum').innerHTML = drawSummary(); },
   atTpl: el => { const t = S.tasks.find(x => x.id === el.value); if (t) { $('#at-name').value = t.name; $('#at-pts').value = t.pts; } },
+  tpMode: el => {
+    const [lo, hi] = ptsRange(el.value), pts = $('#tp-pts');
+    pts.min = lo; pts.max = hi; pts.value = clamp(int(pts.value, lo), lo, hi); $('#tp-range').textContent = `(${lo}–${hi})`;
+  },
+  rwKind: el => {
+    const time = el.value === 'time'; $('#rw-time').hidden = !time;
+    if (time) { if (['🎁', ''].includes(val('rw-e').trim())) $('#rw-e').value = '⏱️'; I.rwMins(); }
+    if (el.value === 'swappass' && !val('rw-n').trim()) { $('#rw-n').value = 'Swap pass: swap or let go of a task without waiting'; $('#rw-e').value = '🎟️'; }
+  },
+};
+const I = { // input handlers
+  ghTarget: () => {
+    const link = $('#gh-token-link'); if (link) link.href = tokenUrl(val('gh-owner').trim(), val('gh-repo').trim());
+    const nm = $('#gh-repo-name'); if (nm) nm.textContent = val('gh-repo').trim() || 'your repo';
+  },
+  // Free-time rewards: fill in the name and a price (1 pt per 5 minutes) unless they were typed by hand.
+  rwMins: () => {
+    const m = clamp(int(val('rw-m'), 30), 1, 1440), n = $('#rw-n'), c = $('#rw-c');
+    if (!n.value.trim() || / of free time$/.test(n.value)) n.value = `${fmtMins(m)} of free time`;
+    if (!c.dataset.touched) c.value = Math.max(1, Math.round(m / 5));
+  },
+  rwTouch: el => { el.dataset.touched = '1'; },
 };
 
 document.addEventListener('click', e => {
@@ -1578,11 +1882,7 @@ document.addEventListener('click', e => {
   if (ADMIN.has(act) && !isAdmin()) return toast('👀 View only');
   fn(el.dataset, el, e);
 });
-document.addEventListener('input', e => {
-  if (e.target.dataset?.input !== 'ghTarget') return;
-  const link = $('#gh-token-link'); if (link) link.href = tokenUrl(val('gh-owner').trim(), val('gh-repo').trim());
-  const nm = $('#gh-repo-name'); if (nm) nm.textContent = val('gh-repo').trim() || 'your repo';
-});
+document.addEventListener('input', e => { const k = e.target.dataset?.input; if (k) I[k]?.(e.target, e); });
 document.addEventListener('change', e => { const el = e.target.closest('[data-change]'); if (el) C[el.dataset.change]?.(el, e); });
 document.addEventListener('toggle', e => { const s = e.target.dataset?.sec; if (s) ui.setupOpen[s] = e.target.open; }, true);
 document.addEventListener('keydown', e => {
@@ -1602,14 +1902,14 @@ $('#importFile').addEventListener('change', async e => {
 });
 
 /* ---------- start ---------- */
-if (getMode() === 'local' && ensureWeeklySpecials()) save(); else render();
+if (getMode() === 'local' && ensureRecurring()) save(); else render();
 if (getMode() === 'cloud') cloudPull();
 if (getMode() === 'viewer') { viewerLoad(); setInterval(() => { if (!document.hidden) viewerLoad(); }, 180000); }
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) return;
   if (getMode() === 'viewer') viewerLoad();
   else if (getMode() === 'cloud' && sync.status !== 'saving') cloudPull();
-  else if (ensureWeeklySpecials()) { save(); return; }
+  else if (ensureRecurring()) { save(); return; }
   render();
 });
 window.addEventListener('online', () => { if (getMode() === 'cloud' && (sync.status === 'offline' || sync.status === 'error')) schedulePush(50); });

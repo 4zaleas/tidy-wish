@@ -2,28 +2,31 @@
 
 A pastel chore lottery and points shop for a shared home, all in one file: `index.html`.
 
-- **Draw tasks**: tick the chores for the day (the last draw's picks start ticked, or tick a whole room at once), spin the lottery, and everyone gets tasks at random. Nobody gets more than 8 points of assigned tasks a day. Whatever doesn't fit goes to "Up for grabs".
-- **Tasks by room**: kitchen, dining room, living room, bedroom, study room, library, bathroom, hallway, plus laundry and errands. Points follow effort: everyday tasks are 1–5 (watering the plants is 1, washing all the dishes is 5).
+- **Draw or assign tasks**: tick the chores for the day and spin the lottery (nobody gets more than 8 points of tasks a day; whatever doesn't fit goes to "Up for grabs"), or hand out tasks yourself with **✋ Assign tasks**. You can also add a task straight to Up for grabs.
+- **Tasks by room**: kitchen, dining room, living room, bedroom, study room, library, bathroom, hallway, plus laundry, errands and 📋 inventory checks (fridge, freezer, pantry, bathroom supplies, cleaning products and more, 2 points each). Everyday tasks are worth 1–5 points.
 - **🔁 Every-day tasks**: routine jobs like feeding the cats or watering the plants aren't in the lottery. They show up every day for whoever does them, 1 point each.
-- **⭐ Special tasks**: big jobs worth 6–8 points, up for grabs on top of the daily 8. Each one comes back every week or every month (or only when you put it up). Unfinished ones vanish when their week or month ends.
-- **Swap or let go**: a player can swap an assigned task with someone (or with one from Up for grabs), or let it go to Up for grabs. Small tasks (1–3 pts) once every 2 days, big ones (4–5 pts) once every 4 days. Extras and specials can be let go anytime. A 🎟️ swap pass from the shop skips the wait once.
-- **Only the game master ticks tasks off.** Everyone else can only look.
-- **Points shop**: spend points on rewards. Each one has a price: small treats under 25 points are blue, bigger ones are red, and the super special ones (100+, mostly things that cost money) are violet. Free time is 1 point per 5 minutes. The shop opens after 2 "good days" (at least 80% of assigned tasks done) in the last 7 days.
-- **Rewards run out**: each reward can have stock that refills weekly or monthly, or never. Bought rewards expire (after 7 days, at the end of the week, etc.).
-- **Leaderboard** (today / this week / all time), weekly MVPs, automatic badges, and special badges you hand out yourself.
+- **⭐ Special tasks**: big jobs worth 6–8 points, up for grabs on top of the daily 8. Each one comes back every week or every month (or only when you put it up).
+- **💪 Personal challenges**: "Exercise for one hour", "Drink 2.5 L of water" and so on. Anyone can tick them every day for a tiny bonus (1 point).
+- **Housemates tick their own tasks** on their own phone with a little animation. Every tick goes to the game master's **To review** queue: approve it, or ↩ reopen it, which takes the points back.
+- **Swaps**: swapping with a housemate is free (they get a request and say yes or no), and so is taking a task worth the same or more from Up for grabs. Letting a task go, or taking a smaller one, has a wait: small tasks once every 2 days, big ones (4+ pts) once every 4 days.
+- **Points shop** with almost 80 rewards, from picking the house music (4 pts) to a free day with no tasks (1000 pts). Small treats under 30 points are blue, bigger ones red, super special ones (150+) violet. Free time costs about 3 points per 10 minutes.
+- **Shop lock**: your shop closes for a day after a day where you did less than 80% of your assigned tasks (ticked tasks waiting for review count).
+- **Rewards run out**: stock refills weekly or monthly (or never), and bought rewards expire.
+- **Leaderboard** (today / this week / all time), weekly MVPs, 35 automatic badges, and special badges you hand out yourself.
+- **🧪 Test mode**: try everything on a copy (play as anyone, skip to the next day) without touching the real game. **💣 Delete everything** starts over from scratch.
 
-Everything (housemates, tasks and their points, rewards and their prices, stock, swap rules) can be edited in the **Setup** tab. Rewards can also be added from the **Shop** tab.
+Everything (housemates, tasks and their points, rewards and their prices, stock, swap and shop rules) can be edited in the **Setup** tab. Rewards can also be added from the **Shop** tab.
 
 ## Using it on just your phone
 
 Open `index.html` in your phone's browser. That's it. The game saves in that browser.
 Use **Setup → Backup** now and then to download a copy.
 
-## Letting housemates watch (no accounts needed for them)
+## Putting it online (no accounts needed for housemates)
 
 The game lives at **https://4zaleas.github.io/tidy-wish/** once GitHub Pages is on.
-Housemates just open that link and get a read-only view that refreshes every few minutes (or when they tap ↻).
-Only devices that hold your token can change anything.
+Anyone who opens that link gets a read-only view that refreshes every few minutes (or when they tap ↻).
+Your devices, and the housemates' own links (below), can change things.
 
 1. **Turn on Pages:** in this repo go to **Settings → Pages**. Under "Build and deployment" choose **Deploy from a branch**, pick **`main`** and **`/ (root)`**, then **Save**. After about a minute the link above works.
 2. **Connect your phone:** open the link → **⚙️ Setup** (or tap **🔑 I'm the game master**) and follow the 3 steps there:
@@ -32,9 +35,18 @@ Only devices that hold your token can change anything.
    2. Come back, tap **📋 Paste** (or long-press the box → Paste).
    3. Tap **Connect**. If something's off, the app says exactly what to fix.
 3. **Your computer too (optional):** open the same link there and paste the same key, or make a second one the same way.
-4. **Send the link to your housemates.** That's it.
+4. **Give each housemate their own link** (see below), or send the plain link to anyone who should only watch.
 
 Keep the token to yourself: anyone with it could change the scores. If it leaks, delete it on GitHub and make a new one.
+
+## Housemates on their own phones
+
+In **⚙️ Setup → Housemates**, tap 🔗 next to a name to get that person's own link. Send it to them privately (a direct message, not a group chat).
+When they open it, the game knows who they are. They can tick their tasks, grab extras, swap, do challenges and buy rewards. They don't need a GitHub account.
+Their phones only write their actions to `inbox.json`. Your device checks it every minute while the game is open, adds them to the game, and puts the ticks in your review queue.
+
+The link holds the key. Anyone who has it could play as that person, or change the game data if they know their way around GitHub. If a link ends up somewhere it shouldn't, delete that key on GitHub and make a new one.
+In the 🔗 window you can also give housemates a separate key, so you can replace theirs without touching yours.
 
 The game data (names, points, rewards) is public to anyone who finds the link or this repo, so nicknames are fine.
 It's saved as `data.json` on a separate `tidywish-data` branch, so the page isn't rebuilt every time you tick a task.

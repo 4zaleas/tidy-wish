@@ -198,6 +198,22 @@ code{background:#f4ecf3;padding:1px 6px;border-radius:6px;font-size:.85em;word-b
 @keyframes burst{0%{opacity:1;transform:rotate(var(--a)) translateY(0)}100%{opacity:0;transform:rotate(var(--a)) translateY(-170px)}}
 @keyframes spin{to{transform:rotate(360deg)}}
 @keyframes tumble{to{transform:translate(var(--tx),var(--ty))}}
+/* v4: phones, review, test mode */
+.person.me{box-shadow:0 0 0 3px var(--pc),var(--shadow)}
+.rv{font-size:.8rem}
+.review{border-color:#cfe6c4;background:linear-gradient(180deg,#f4fbef,#fff 60%)}
+.chip[disabled]{cursor:default}
+.chrow{padding:8px 0 2px;border-top:1px dashed var(--line)}
+.chrow .chips{padding-top:6px}
+.testbar{background:repeating-linear-gradient(-45deg,#fffbea 0 14px,#fff5d3 14px 28px);border-color:#f1dc9a}
+.tabs button.dot span{position:relative}
+.tabs button.dot span::after{content:'';position:absolute;top:-2px;right:-8px;width:11px;height:11px;border-radius:50%;background:var(--pink-d);border:2px solid #fff}
+ul.rules{margin:4px 0;padding:0;list-style:none}ul.rules li{margin:7px 0}
+.cheer{position:fixed;z-index:85;pointer-events:none;width:0;height:0}
+.cheer b{position:absolute;left:0;top:0;font-weight:900;font-size:1.4rem;color:var(--pink-d);text-shadow:0 2px 0 #fff,0 0 8px #fff;white-space:nowrap;animation:rise 1s ease-out forwards}
+.cheer i{position:absolute;left:-.4em;top:-.6em;font-style:normal;font-size:1rem;color:var(--c-violet-d);opacity:0;animation:spark .8s ease-out forwards}
+@keyframes rise{0%{opacity:0;transform:translate(-50%,-30%) scale(.6)}20%{opacity:1;transform:translate(-50%,-70%) scale(1.2)}100%{opacity:0;transform:translate(-50%,-260%) scale(1)}}
+@keyframes spark{0%{opacity:1;transform:rotate(var(--a)) translateY(0) scale(.5)}100%{opacity:0;transform:rotate(var(--a)) translateY(-46px) scale(1)}}
 @media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;animation-iteration-count:1!important;transition:none!important}}
 </style>
 </head>
@@ -248,7 +264,8 @@ const readJSON = k => { try { return JSON.parse(store.getItem(k) || 'null'); } c
 const pad = n => String(n).padStart(2, '0');
 const dkey = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const parseKey = k => { const [y, m, d] = k.split('-').map(Number); return new Date(y, m - 1, d); };
-const todayKey = () => dkey(new Date());
+// In test mode the date can be moved forward, to try out tomorrow (shop locks, waits…).
+const todayKey = () => { const d = new Date(); if (testCfg?.offset) d.setDate(d.getDate() + testCfg.offset); return dkey(d); };
 const addDays = (k, n) => { const d = parseKey(k); d.setDate(d.getDate() + n); return dkey(d); };
 const weekStartKey = k => { const d = parseKey(k); d.setDate(d.getDate() - ((d.getDay() - S.settings.weekStart + 7) % 7)); return dkey(d); };
 const weekEndKey = k => addDays(weekStartKey(k), 6);
@@ -258,7 +275,10 @@ function ago(ms) { const s = (Date.now() - ms) / 1000; if (s < 60) return 'just 
 
 /* ---------- constants & starter content ---------- */
 const LS_KEY = 'tidywish.state.v1', LS_VIEW = 'tidywish.viewcache.v1', LS_CLOUD = 'tidywish.cloud.v1', LS_PIN = 'tidywish.pin', SS_UNLOCK = 'tidywish.unlocked';
-const DATA_BRANCH = 'tidywish-data', DATA_PATH = 'data.json';
+const LS_OUTBOX = 'tidywish.outbox.v1', LS_TEST = 'tidywish.testgame.v1', LS_TESTCFG = 'tidywish.test.v1';
+const DATA_BRANCH = 'tidywish-data', DATA_PATH = 'data.json', INBOX_PATH = 'inbox.json';
+// 🧪 Test mode: a sandbox copy of the game with a pretend date. Nothing in it is saved online.
+let testCfg = readJSON(LS_TESTCFG);
 const MAX_NORMAL = 5, SPECIAL_MIN = 6, SPECIAL_MAX = 8;
 // Reward colours show how pricey a reward is: blue = small treat, red = bigger, violet = the big ones.
 const TIERS = {
@@ -276,20 +296,24 @@ const KINDS = { normal: 'Normal reward', time: '⏱️ Free time (minutes)', fre
 const MODES = {
   draw: '🎱 In the daily lottery',
   daily: '🔁 Every day, up for grabs (not in the lottery)',
+  challenge: '💪 Personal challenge (anyone, every day)',
   week: '⭐ Special: every week, up for grabs',
   month: '⭐ Special: every month, up for grabs',
   manual: '⭐ Special: only when I put it up',
 };
 const SPECIAL_MODES = ['week', 'month', 'manual'];
 const isSpecialMode = m => SPECIAL_MODES.includes(m);
-const ptsRange = m => isSpecialMode(m) ? [SPECIAL_MIN, SPECIAL_MAX] : [1, MAX_NORMAL];
-const ROOMS = { Kitchen: '🍳', 'Dining room': '🍽️', 'Living room': '🛋️', Bedroom: '🛏️', 'Study room': '💻', Library: '📚', Bathroom: '🪥', Hallway: '🚪', Laundry: '🧺', Errands: '🛒', Cats: '🐈', Plants: '🪴', 'Whole house': '🏠' };
+// Personal challenges are worth almost nothing on purpose: they're there for the habit.
+const ptsRange = m => isSpecialMode(m) ? [SPECIAL_MIN, SPECIAL_MAX] : m === 'challenge' ? [0, 2] : [1, MAX_NORMAL];
+const ROOMS = { Kitchen: '🍳', 'Dining room': '🍽️', 'Living room': '🛋️', Bedroom: '🛏️', 'Study room': '💻', Library: '📚', Bathroom: '🪥', Hallway: '🚪', Laundry: '🧺', Inventory: '📋', Errands: '🛒', Cats: '🐈', Plants: '🪴', 'Whole house': '🏠', Challenges: '💪' };
+const HOME_ROOMS = ['Kitchen', 'Dining room', 'Living room', 'Bedroom', 'Study room', 'Library', 'Bathroom', 'Hallway'];
 const roomLabel = c => (ROOMS[c] ? ROOMS[c] + ' ' : '') + c;
 const roomOrder = c => { const i = Object.keys(ROOMS).indexOf(c); return i < 0 ? 99 : i; };
 const byRoom = list => Object.entries(groupBy(list, t => t.cat || 'Other')).sort((a, b) => roomOrder(a[0]) - roomOrder(b[0]) || a[0].localeCompare(b[0]));
 
 // Points = effort. Everyday tasks 1–5 (1 = a couple of minutes, 2 = about 10 min, 3 = 20–30 min,
 // 4 = long or gross, 5 = the hardest everyday jobs). ⭐ Specials (weekly/monthly big jobs) are 6–8.
+// 💪 Personal challenges are 0–2: they're for the habit, not the points.
 // [room, name, points, how it comes up (default: lottery)]
 const DEFAULT_TASKS = [
   ['Kitchen', 'Wash all the dishes', 5], ['Kitchen', 'Cook dinner', 5], ['Kitchen', 'Cook lunch', 4], ['Kitchen', 'Mop the kitchen floor', 3],
@@ -310,6 +334,11 @@ const DEFAULT_TASKS = [
   ['Errands', 'Big weekly grocery shop', 5], ['Errands', 'Quick grocery run', 3],
   ['Cats', 'Feed the cats', 1, 'daily'], ['Cats', 'Change the cats\' water', 1, 'daily'], ['Cats', 'Brush the cats', 1, 'daily'],
   ['Cats', 'Cat wellness: eye drops', 1, 'daily'], ['Cats', 'Scoop the litter box', 1, 'daily'], ['Plants', 'Water the plants', 1, 'daily'],
+  ['Inventory', 'Check the fridge inventory', 2], ['Inventory', 'Check the freezer inventory', 2], ['Inventory', 'Check the pantry inventory', 2],
+  ['Inventory', 'Check the bathroom supplies', 2], ['Inventory', 'Check the cleaning products', 2], ['Inventory', 'Check the cat supplies (food & litter)', 2],
+  ['Inventory', 'Check the laundry supplies', 2],
+  ['Challenges', 'Exercise for one hour', 1, 'challenge'], ['Challenges', 'Drink 2.5 L of water', 1, 'challenge'],
+  ['Challenges', 'Stretch or do yoga for 15 minutes', 1, 'challenge'], ['Challenges', 'Walk 8,000 steps', 1, 'challenge'],
   ['Kitchen', 'Clear out & clean the fridge', 6, 'week'], ['Cats', 'Full litter change & scrub the boxes', 6, 'week'],
   ['Kitchen', 'Deep clean the oven', 8, 'month'], ['Whole house', 'Clean all the windows of the house', 8, 'month'],
   ['Kitchen', 'Clean the extractor hood & filter', 7, 'month'], ['Bathroom', 'Deep clean the bathroom (tiles & grout)', 7, 'month'],
@@ -317,63 +346,88 @@ const DEFAULT_TASKS = [
   ['Whole house', 'Wash the curtains & cushion covers', 6, 'month'],
   ['Kitchen', 'Defrost the freezer', 6, 'manual'], ['Bedroom', 'Wash the duvets & pillows', 6, 'manual'],
 ];
-// Prices: a full week of assigned tasks is at most 56 pts. Things that cost money cost more. Free time is 1 pt per 5 minutes.
+// Prices: a full week of assigned tasks is at most 56 pts. Things that cost money cost more,
+// doing it with someone costs more than alone, and free time is 3 pts per 10 minutes.
 // [emoji, name, price, stock (null = unlimited), refills, valid for, kind, minutes]
 const DEFAULT_REWARDS = [
-  ['⏱️', '15 minutes of free time', 3, null, 'none', '7d', 'time', 15],
-  ['⏱️', '30 minutes of free time', 6, null, 'none', '7d', 'time', 30],
-  ['⏱️', '1 hour of free time', 12, null, 'none', '7d', 'time', 60],
-  ['⏱️', '2 hours of free time', 24, 2, 'week', '7d', 'time', 120],
-  ['⏱️', '3 hours of free time', 36, 1, 'week', '7d', 'time', 180],
-  ['⏱️', 'Half a day of free time (4 hours)', 48, 1, 'week', '14d', 'time', 240],
-  ['🍫', 'A snack from the snack bag', 8, 5, 'week', '7d'],
-  ['🎧', 'You pick the music while we clean', 8, null, 'none', '7d'],
+  ['🎵', 'Pick the house music today', 4, null, 'none', '7d'],
+  ['⏱️', '15 minutes of free time', 5, null, 'none', '7d', 'time', 15],
+  ['😴', 'Power nap (15–20 minutes)', 6, null, 'none', '7d'],
   ['🛋️', 'Best spot on the sofa for an evening', 8, null, 'none', '7d'],
-  ['☕', 'Someone makes you a tea or coffee', 10, null, 'none', '7d'],
-  ['🌅', 'Sunset or photo walk (headphones mandatory)', 10, null, 'none', '7d'],
-  ['📺', 'Watch 2 episodes of a series you like', 12, null, 'none', '7d'],
-  ['📖', '1 hour to read, guilt-free', 12, null, 'none', '7d'],
-  ['📱', '1 hour to scroll and do nothing', 12, null, 'none', '7d'],
-  ['🎮', '1 hour of gaming, no interruptions', 12, null, 'none', '7d'],
-  ['🛁', 'Long hot bath or shower, nobody rushes you', 12, null, 'none', '7d'],
-  ['🎨', 'Creative hour: draw, journal, build, anything', 12, null, 'none', '7d'],
-  ['🎟️', 'Swap pass: swap or let go of a task without waiting', 15, 2, 'week', '7d', 'swappass'],
-  ['📡', 'The TV remote is yours for the evening', 15, 2, 'week', '7d'],
-  ['🍝', 'Pick what we have for lunch', 15, 3, 'week', '7d'],
-  ['🍲', 'Pick what we have for dinner', 15, 3, 'week', '7d'],
-  ['🧖', 'Self-care evening: mask, candles, cozy vibes', 20, null, 'none', '7d'],
-  ['😴', '60-minute nap, do not disturb', 25, null, 'none', '7d'],
-  ['🎬', 'Pick the movie for movie night', 25, 1, 'week', '7d'],
-  ['🎲', 'Pick the game for game night', 25, 1, 'week', '7d'],
-  ['🍳', 'Someone makes you breakfast', 30, 2, 'week', '7d'],
-  ['🥘', 'Pick Sunday lunch', 30, 1, 'week', '7d'],
-  ['🚿', 'Bathroom priority for a day', 30, 1, 'week', '7d'],
-  ['👀', 'Make someone watch a movie or video you love', 30, 2, 'week', '7d'],
-  ['🥤', 'Buy a soda of your choice', 30, 2, 'week', '7d'],
-  ['🛌', 'Oversleep on Saturday', 40, 1, 'week', '7d'],
-  ['💤', 'Oversleep on Sunday', 40, 1, 'week', '7d'],
-  ['🙅', 'Skip one task of your choice', 40, 2, 'week', '7d'],
-  ['🍦', 'Ice cream treat, any flavour', 40, 1, 'week', '7d'],
-  ['🍿', 'Organise a movie night at home', 45, 1, 'week', '14d'],
-  ['🕹️', 'Gaming night: the TV is yours all evening', 45, 1, 'week', '14d'],
-  ['🗓️', 'Host a game night: pick the game AND the date', 50, 1, 'month', '14d'],
-  ['📊', 'PowerPoint night (or a night of your choice)', 50, 1, 'month', '14d'],
-  ['🧋', 'Bubble tea or a fancy drink', 50, 1, 'week', '14d'],
-  ['🛒', 'Ask to buy one (useful!) thing for the house', 60, 1, 'month', '14d'],
-  ['🍪', 'Someone bakes something for you', 60, 1, 'month', '14d'],
-  ['🧺', 'Park picnic with snacks', 70, 1, 'month', '30d'],
-  ['🍕', 'Pizza night: a whole pizza just for you', 80, 1, 'month', '14d'],
-  ['🌴', 'Free day: no tasks on a day you pick (this week)', 90, 1, 'month', 'week', 'freeday'],
-  ['🕊️', '"Don\'t be mad at me anymore" coupon', 100, 1, 'month', 'week'],
-  ['☕', 'Coffee outing', 150, 1, 'month', '30d'],
-  ['🥞', 'Brunch outing', 200, 1, 'month', '30d'],
-  ['🏛️', 'Museum or bookshop outing', 200, 1, 'month', '30d'],
-  ['🎟️', 'Cinema outing', 250, 1, 'month', '30d'],
-  ['🎳', 'Bowling or arcade outing', 250, 1, 'month', '30d'],
-  ['🍽️', 'Dinner outing', 300, 1, 'month', '30d'],
-  ['🛍️', 'Shopping outing', 300, 1, 'month', '30d'],
-  ['🎁', 'You get a present!', 350, 1, 'month', '30d'],
-  ['🎊', 'We celebrate something you want, however you want!', 400, 1, 'month', '30d'],
+  ['👀', 'Ask someone to watch a video of your choice (under 15 min)', 8, null, 'none', '7d'],
+  ['⏱️', '30 minutes of free time', 9, null, 'none', '7d', 'time', 30],
+  ['🍫', 'A snack from the snack bag', 10, 5, 'week', '7d'],
+  ['☕', 'Someone makes you a tea or coffee', 12, null, 'none', '7d'],
+  ['🍵', 'Try a fancy tea', 12, 2, 'week', '7d'],
+  ['📺', 'Watch a video of your choice under 30 min (group activity)', 12, null, 'none', '7d'],
+  ['🌅', 'Go for a walk on your own (headphones mandatory)', 15, null, 'none', '7d'],
+  ['⏱️', '1 hour of free time', 18, null, 'none', '7d', 'time', 60],
+  ['📱', '1 hour to scroll and do nothing', 18, null, 'none', '7d'],
+  ['🎮', '1 hour of gaming, no interruptions', 18, null, 'none', '7d'],
+  ['🎨', 'Creative hour: draw, journal, build, anything', 18, null, 'none', '7d'],
+  ['🛁', 'Long hot bath or shower, nobody rushes you', 18, null, 'none', '7d'],
+  ['📺', 'Watch 2 episodes of a series you like (alone)', 20, null, 'none', '7d'],
+  ['🍵', 'Try a fancy tea with someone', 20, 2, 'week', '7d'],
+  ['📡', 'The TV remote is yours for the evening', 22, 2, 'week', '7d'],
+  ['🍲', 'You pick what we have for dinner', 22, 3, 'week', '7d'],
+  ['🥤', 'Buy a soda of your choice', 25, 2, 'week', '7d'],
+  ['🍿', 'You pick the snacks for movie evening', 25, 1, 'week', '7d'],
+  ['🍿', 'You pick the snacks for game evening', 25, 1, 'week', '7d'],
+  ['🍿', 'You pick the snacks for board game evening', 25, 1, 'week', '7d'],
+  ['📖', 'An hour and a half just to read', 27, null, 'none', '7d'],
+  ['💤', 'An hour and a half to take a nap', 27, null, 'none', '7d'],
+  ['🚶', 'Go for a walk and take someone with you', 28, null, 'none', '7d'],
+  ['🎮', '1 hour of gaming with someone', 30, null, 'none', '7d'],
+  ['✂️', 'Creative hour with someone: crafting, colouring, building', 30, null, 'none', '7d'],
+  ['🎬', 'You pick the movie for movie evening', 30, 1, 'week', '7d'],
+  ['🕹️', 'You pick the game for game evening', 30, 1, 'week', '7d'],
+  ['🎲', 'You pick the board game for board game evening', 30, 1, 'week', '7d'],
+  ['📺', 'Watch 2 episodes of a series together with someone', 32, null, 'none', '7d'],
+  ['🥘', 'You pick what we eat this Sunday', 35, 1, 'week', '7d'],
+  ['🧖', 'Self-care evening: masks, candles, cozy times', 35, null, 'none', '7d'],
+  ['🛒', 'A new snack bought for you (not from the bag)', 35, 2, 'week', '7d'],
+  ['🛋️', 'Sofa nap: 2 hours', 36, null, 'none', '7d'],
+  ['⏱️', '2 hours of free time', 36, 2, 'week', '7d', 'time', 120],
+  ['🎨', 'Two hours of creative time', 36, null, 'none', '7d'],
+  ['🍳', 'Someone makes you breakfast', 40, 2, 'week', '7d'],
+  ['🚿', 'Bathroom priority for a day', 40, 1, 'week', '7d'],
+  ['🛌', 'Oversleep on Saturday', 45, 1, 'week', '7d'],
+  ['💤', 'Oversleep on Sunday', 45, 1, 'week', '7d'],
+  ['🙅', 'Skip one task of your choice', 50, 2, 'week', '7d'],
+  ['🍦', 'Ice cream treat, any flavour', 50, 1, 'week', '7d'],
+  ['⏱️', '3 hours of free time', 54, 1, 'week', '7d', 'time', 180],
+  ['🎨', 'Two hours of creative time with someone', 60, 1, 'week', '7d'],
+  ['💆', 'Self-care evening with someone: masks, candles, crafts', 60, 1, 'week', '7d'],
+  ['🛁', 'Bath day: someone else prepares you a bath', 65, 1, 'week', '7d'],
+  ['🍿', 'You plan the whole movie evening: movie, snacks and time', 70, 1, 'week', '14d'],
+  ['🕹️', 'You plan the whole game evening: game, snacks and time', 70, 1, 'week', '14d'],
+  ['🎲', 'You plan the whole board game evening: game, snacks and time', 70, 1, 'week', '14d'],
+  ['📊', 'PowerPoint evening (or a theme of your choice), as a group', 70, 1, 'month', '14d'],
+  ['⏱️', '4 hours of free time', 72, 1, 'week', '14d', 'time', 240],
+  ['🧋', 'Bubble tea or a fancy drink', 75, 1, 'week', '14d'],
+  ['🍪', 'Someone bakes something for you (you pick)', 90, 1, 'month', '14d'],
+  ['🧰', 'Buy something useful', 90, 1, 'month', '14d'],
+  ['🍕', 'Pizza night, or a whole pizza just for you', 110, 1, 'month', '14d'],
+  ['🦄', 'Buy something useless, just because', 120, 1, 'month', '14d'],
+  ['🧁', 'Macarons!', 130, 1, 'month', '14d'],
+  ['🧋', 'Bubble tea for you and someone else', 140, 2, 'month', '14d'],
+  ['🕊️', '"Don\'t get mad at me" coupon', 150, 1, 'month', 'week'],
+  ['🐉', 'Roleplay or Dungeons & Dragons day', 180, 1, 'month', '30d'],
+  ['🧺', 'Picnic day', 200, 1, 'month', '30d'],
+  ['☕', 'Coffee shop outing', 220, 1, 'month', '30d'],
+  ['🏛️', 'Museum or bookshop visit with someone', 250, 1, 'month', '30d'],
+  ['🥞', 'Brunch outing', 260, 1, 'month', '30d'],
+  ['🧺', 'Group picnic', 300, 1, 'month', '30d'],
+  ['👕', 'Buy a new piece of clothing', 320, 1, 'month', '30d'],
+  ['🎟️', 'Cinema outing', 320, 1, 'month', '30d'],
+  ['🎳', 'Bowling or arcade outing', 320, 1, 'month', '30d'],
+  ['🍽️', 'Dinner outing', 380, 1, 'month', '30d'],
+  ['☕', 'Group coffee shop day', 400, 1, 'month', '30d'],
+  ['🎁', 'You get a present!', 400, 1, 'month', '30d'],
+  ['🎊', 'Host a celebration', 450, 1, 'month', '30d'],
+  ['🍽️', 'Group dinner outing', 600, 1, 'month', '30d'],
+  ['🚗', 'A trip somewhere in the country with someone', 900, 1, 'month', '30d'],
+  ['🌴', 'Free day: no tasks on a day you pick (this week)', 1000, 1, 'month', 'week', 'freeday'],
 ];
 // Names from the first (gacha) version, so an upgrade can tell starter content from things the house added.
 const V1_TASKS = ['Wash the dishes', 'Dry & put away the dishes', 'Wipe counters & stove', 'Clean the microwave', 'Clean out the fridge', 'Cook lunch', 'Cook dinner', 'Take out trash & recycling', 'Clean the tub', 'Clean the shower head', 'Clean the toilet', 'Clean the sink & mirror', 'Mop the bathroom floor', 'Laundry: wash & hang one load', 'Fold & put away laundry', 'Change the bed sheets', 'Iron clothes', 'Mop the floor of ONE room', 'Vacuum / sweep ONE room', 'Dust ONE room', 'Tidy the living room', 'Clean the windows of ONE room', 'Water the plants', 'Grocery run', 'Restock the snack bag'];
@@ -382,22 +436,42 @@ const V1_REWARDS = ['Pick what we have for lunch', 'Pick what we have for dinner
 // Starter content of the second version (points shop), for the same reason.
 const V2_TASKS = ['Wash all the dishes', 'Cook dinner', 'Cook lunch', 'Wipe the counters & stove', 'Clean the microwave', 'Put away the clean dishes', 'Wipe the dining table', 'Take out the trash & recycling', 'Clean the tub', 'Clean the shower (walls & screen)', 'Clean the toilet', 'Descale the shower head', 'Clean the bathroom sink', 'Mop the bathroom floor', 'Clean ONE mirror', 'Laundry: wash & hang one load', 'Iron clothes (one load)', 'Fold & put away one load', 'Change the bed sheets', 'Mop the floor of ONE room', 'Vacuum or sweep ONE room', 'Big weekly grocery shop', 'Quick grocery run', 'Clean the windows of ONE room', 'Tidy the living room', 'Dust ONE room', 'Water the plants', 'Deep clean the oven', 'Clean the extractor hood & filter', 'Deep clean the bathroom (tiles & grout)', 'Clean ALL the windows', 'Clean behind & under the appliances', 'Empty & clean the fridge', 'Defrost the freezer', 'Wipe all kitchen cabinets, inside & out', 'Sort the pantry & toss expired food', 'Wash the curtains & cushion covers'];
 const V2_DROPPED_REWARDS = ['Swap one of your tasks with someone (same points)', '2 uninterrupted hours to do whatever you want'];
+// Starter rewards of the third version (rooms & swaps), so the upgrade can swap in the new list and keep the ones you added.
+const V3_REWARDS = ["15 minutes of free time", "30 minutes of free time", "1 hour of free time", "2 hours of free time", "3 hours of free time", "Half a day of free time (4 hours)", "A snack from the snack bag", "You pick the music while we clean", "Best spot on the sofa for an evening", "Someone makes you a tea or coffee", "Sunset or photo walk (headphones mandatory)", "Watch 2 episodes of a series you like", "1 hour to read, guilt-free", "1 hour to scroll and do nothing", "1 hour of gaming, no interruptions", "Long hot bath or shower, nobody rushes you", "Creative hour: draw, journal, build, anything", "Swap pass: swap or let go of a task without waiting", "The TV remote is yours for the evening", "Pick what we have for lunch", "Pick what we have for dinner", "Self-care evening: mask, candles, cozy vibes", "60-minute nap, do not disturb", "Pick the movie for movie night", "Pick the game for game night", "Someone makes you breakfast", "Pick Sunday lunch", "Bathroom priority for a day", "Make someone watch a movie or video you love", "Buy a soda of your choice", "Oversleep on Saturday", "Oversleep on Sunday", "Skip one task of your choice", "Ice cream treat, any flavour", "Organise a movie night at home", "Gaming night: the TV is yours all evening", "Host a game night: pick the game AND the date", "PowerPoint night (or a night of your choice)", "Bubble tea or a fancy drink", "Ask to buy one (useful!) thing for the house", "Someone bakes something for you", "Park picnic with snacks", "Pizza night: a whole pizza just for you", "Free day: no tasks on a day you pick (this week)", "\"Don't be mad at me anymore\" coupon", "Coffee outing", "Brunch outing", "Museum or bookshop outing", "Cinema outing", "Bowling or arcade outing", "Dinner outing", "Shopping outing", "You get a present!", "We celebrate something you want, however you want!"];
 
 const BADGES = [
   { e: '🌱', n: 'First sparkle', d: 'Finish your first task', t: s => s.done >= 1 },
   { e: '🧺', n: 'Getting the hang of it', d: '10 tasks done', t: s => s.done >= 10 },
   { e: '🧹', n: 'Clean machine', d: '50 tasks done', t: s => s.done >= 50 },
   { e: '🏰', n: 'Castle keeper', d: '100 tasks done', t: s => s.done >= 100 },
+  { e: '🌟', n: 'Legend', d: '250 tasks done', t: s => s.done >= 250 },
   { e: '💯', n: 'Perfect day', d: 'Finish 100% of your assigned tasks in a day', t: s => s.perfectDays >= 1 },
   { e: '🔥', n: 'On a roll', d: '3 good days in a row', t: s => s.bestStreak >= 3 },
   { e: '🌈', n: 'Unstoppable', d: '7 good days in a row', t: s => s.bestStreak >= 7 },
+  { e: '🏆', n: 'Two-week streak', d: '14 good days in a row', t: s => s.bestStreak >= 14 },
   { e: '🦸', n: 'Above & beyond', d: 'Do 2+ extra tasks in one day', t: s => s.maxExtrasDay >= 2 },
   { e: '🚀', n: 'Overachiever', d: '10 extra tasks in total', t: s => s.extras >= 10 },
   { e: '⭐', n: 'Bounty hunter', d: 'Finish a ⭐ special task', t: s => s.specials >= 1 },
-  { e: '🌟', n: 'Special forces', d: 'Finish 5 ⭐ special tasks', t: s => s.specials >= 5 },
+  { e: '🌠', n: 'Special forces', d: 'Finish 5 ⭐ special tasks', t: s => s.specials >= 5 },
+  { e: '🎖️', n: 'Special agent', d: 'Finish 10 ⭐ special tasks', t: s => s.specials >= 10 },
+  { e: '🍳', n: 'Kitchen hero', d: '25 kitchen tasks', t: s => (s.cat.Kitchen || 0) >= 25 },
+  { e: '🛁', n: 'Bathroom boss', d: '15 bathroom tasks', t: s => (s.cat.Bathroom || 0) >= 15 },
+  { e: '👕', n: 'Laundry lord', d: '10 laundry tasks', t: s => (s.cat.Laundry || 0) >= 10 },
+  { e: '📋', n: 'Stock keeper', d: '10 inventory checks', t: s => (s.cat.Inventory || 0) >= 10 },
+  { e: '🐾', n: 'Cat whisperer', d: '20 cat tasks', t: s => (s.cat.Cats || 0) >= 20 },
+  { e: '🪴', n: 'Green thumb', d: 'Look after the plants 10 times', t: s => (s.cat.Plants || 0) >= 10 },
+  { e: '🗺️', n: 'Room by room', d: 'A task in every room of the house', t: s => HOME_ROOMS.every(r => s.cat[r]) },
+  { e: '🔁', n: 'Routine pro', d: '30 every-day tasks', t: s => s.routine >= 30 },
+  { e: '💪', n: 'Challenge accepted', d: '10 personal challenges', t: s => s.challenges >= 10 },
+  { e: '🏋️', n: 'Self-improver', d: '50 personal challenges', t: s => s.challenges >= 50 },
+  { e: '🌅', n: 'Early bird', d: 'Tick off a task before 9 am', t: s => s.early },
+  { e: '🦉', n: 'Night owl', d: 'Tick off a task after 11 pm', t: s => s.late },
+  { e: '🤝', n: 'Team player', d: 'Swap tasks 5 times', t: s => s.swaps >= 5 },
   { e: '👑', n: 'MVP of the week', d: 'Most tasks done in a finished week', t: s => s.mvps >= 1 },
+  { e: '🎩', n: 'Hat trick', d: 'MVP of the week 3 times', t: s => s.mvps >= 3 },
   { e: '🛍️', n: 'First treat', d: 'Buy something in the shop', t: s => s.buys >= 1 },
   { e: '🎀', n: 'Treat yourself', d: 'Buy 10 rewards', t: s => s.buys >= 10 },
+  { e: '💎', n: 'Big spender', d: 'Spend 500 points in the shop', t: s => s.spent >= 500 },
   { e: '🐷', n: 'Piggy bank', d: 'Save up 150 points at once', t: s => s.peak >= 150 },
   { e: '💜', n: 'Dream big', d: 'Buy a super special reward', t: s => s.bigBuys >= 1 },
   { e: '🎯', n: 'Specialist', d: 'Do the same task 10 times', t: s => s.topTaskCount >= 10 },
@@ -405,17 +479,18 @@ const BADGES = [
 
 function defaultSettings() {
   // rareAt / violetAt: the prices where a reward turns red and violet.
-  // Swaps: a player can swap or let go of a small task every swapSmallDays days, and a big one (bigFrom+ pts) every swapBigDays.
-  return { cap: 8, goodPct: 80, goodDays: 2, goodWindow: 7, weekStart: 1, rareAt: 25, violetAt: 100, swapSmallDays: 2, swapBigDays: 4, bigFrom: 4 };
+  // lockDays: after a day under goodPct % of their assigned tasks, a person's shop closes for this many days.
+  // Letting go of an assigned task: small ones every swapSmallDays days, big ones (bigFrom+ pts) every swapBigDays.
+  return { cap: 8, goodPct: 80, lockDays: 1, weekStart: 1, rareAt: 30, violetAt: 150, swapSmallDays: 2, swapBigDays: 4, bigFrom: 4 };
 }
 const mkReward = ([emoji, name, cost, stock, refill, expiry, kind = 'normal', mins]) =>
   ({ id: uid(), emoji, name, cost, stock, refill, expiry, kind, ...(mins ? { mins } : {}), on: true, left: stock, period: null });
 function defaultState() {
   return {
-    v: 3, updatedAt: 0, settings: defaultSettings(), people: [],
+    v: 4, updatedAt: 0, settings: defaultSettings(), people: [],
     tasks: DEFAULT_TASKS.map(([cat, name, pts, mode = 'draw']) => ({ id: uid(), cat, name, pts, mode })),
     rewards: DEFAULT_REWARDS.map(mkReward),
-    days: {}, specials: [], spawnLog: {}, drawPicks: [], items: [], log: [],
+    days: {}, specials: [], spawnLog: {}, drawPicks: [], requests: [], processed: [], items: [], log: [],
   };
 }
 function migrate(d) {
@@ -428,9 +503,11 @@ function migrate(d) {
   s.rewards = Array.isArray(d.rewards) ? d.rewards.map(r => ({ kind: 'normal', on: true, refill: 'none', expiry: '7d', ...r })) : b.rewards;
   s.days = d.days || {}; s.items = d.items || []; s.log = d.log || [];
   s.specials = d.specials || []; s.spawnLog = d.spawnLog || {}; s.drawPicks = d.drawPicks || [];
+  s.requests = d.requests || []; s.processed = d.processed || [];
   const v = d.v || 1;
   if (v < 2) upgradeToShop(s, b);
   if (v < 3) upgradeToRooms(s, b, v);
+  if (v < 4) upgradeToV4(s, b);
   return s;
 }
 // Version 1 was a gacha. Bring in the priced shop,
@@ -439,7 +516,7 @@ function upgradeToShop(s, b) {
   const oldRewards = new Set(V1_REWARDS), guess = { common: 12, rare: 40, violet: 150 };
   s.rewards = [...b.rewards, ...s.rewards.filter(r => !oldRewards.has(r.name) && r.kind !== 'points')
     .map(r => ({ ...r, cost: r.cost ?? guess[r.tier] ?? 20, kind: r.kind === 'freeday' ? 'freeday' : 'normal', bonus: undefined, tier: undefined }))];
-  const keep = ['cap', 'goodPct', 'goodDays', 'goodWindow', 'weekStart'];
+  const keep = ['cap', 'goodPct', 'weekStart'];
   s.settings = { ...b.settings, ...Object.fromEntries(keep.filter(k => k in s.settings).map(k => [k, s.settings[k]])) };
   for (const p of s.people) { for (const k of ['dust', 'pityV', 'pityR', 'pulls', 'violets', 'history']) delete p[k]; p.peak = Math.max(0, p.points); }
 }
@@ -456,15 +533,23 @@ function upgradeToRooms(s, b, v) {
     tasks.push({ id: t.id || uid(), cat: t.cat || 'Other', name: t.name, pts: clamp(int(t.pts, 2), ...ptsRange(mode)), mode });
   }
   s.tasks = tasks;
-  const names = new Set(s.rewards.map(r => r.name));
-  s.rewards = [...s.rewards.filter(r => !V2_DROPPED_REWARDS.includes(r.name)),
-    ...DEFAULT_REWARDS.filter(r => (r[6] === 'time' || r[6] === 'swappass') && !names.has(r[1])).map(mkReward)];
   // Old specials were random weekly picks: keep finished and claimed ones, the rest come back on the new schedule.
   const byName = new Map(tasks.map(t => [t.name, t]));
   s.specials = s.specials.filter(x => x.status === 'done' || x.who)
     .map(x => (x.from ? x : { ...x, from: x.week, to: addDays(x.week, 6), per: 'week', tid: byName.get(x.name)?.id || null }));
   delete s.spawnedWeeks; delete s.settings.specialsPerWeek;
-  s.v = 3;
+}
+// Version 4: the new reward list and prices, inventory checks and personal challenges,
+// and the shop locks for a day after a day under 80% (instead of needing 2 good days to open).
+function upgradeToV4(s, b) {
+  const oldR = new Set([...V3_REWARDS, ...V2_DROPPED_REWARDS]), newR = new Set(b.rewards.map(r => r.name));
+  s.rewards = [...b.rewards, ...s.rewards.filter(r => !oldR.has(r.name) && !newR.has(r.name))];
+  const names = new Set(s.tasks.map(t => t.name));
+  for (const t of b.tasks) if (!names.has(t.name) && (t.cat === 'Inventory' || t.mode === 'challenge')) s.tasks.push(t);
+  if (s.settings.rareAt === 25) s.settings.rareAt = 30;
+  if (s.settings.violetAt === 100) s.settings.violetAt = 150;
+  delete s.settings.goodDays; delete s.settings.goodWindow;
+  s.v = 4;
 }
 
 /* ---------- where the data lives ---------- */
@@ -477,33 +562,53 @@ const target = (() => {
   return null;
 })();
 let cloud = readJSON(LS_CLOUD) || {};
+// A housemate's own link ends in #join=… and makes that phone theirs, so they can tick off their own tasks.
+const joinLink = (() => {
+  const m = location.hash.match(/^#join=([A-Za-z0-9_-]+)/); if (!m) return null;
+  try { const j = JSON.parse(b64urlDec(m[1])); return j && j.o && j.r && j.t && j.p ? j : null; } catch { return null; }
+})();
+if (/^#join=/.test(location.hash)) history.replaceState(null, '', location.pathname + location.search); // keep the key out of the address bar
+const isGmDevice = () => !!cloud.token && cloud.role !== 'player';
+const playerCloud = j => ({ owner: j.o, repo: j.r, branch: j.b || DATA_BRANCH, token: j.t, role: 'player', pid: j.p, name: j.n || '' });
+if (joinLink && !isGmDevice()) { cloud = playerCloud(joinLink); store.setItem(LS_CLOUD, JSON.stringify(cloud)); }
 const cloudCfg = () => ({ owner: cloud.owner || target?.owner || '', repo: cloud.repo || target?.repo || '', branch: cloud.branch || target?.branch || DATA_BRANCH, path: DATA_PATH, token: cloud.token || '' });
-const getMode = () => (cloud.token && cloud.owner && cloud.repo ? 'cloud' : target ? 'viewer' : 'local');
-const locked = () => !!store.getItem(LS_PIN) && session.getItem(SS_UNLOCK) !== '1';
-const isAdmin = () => getMode() !== 'viewer' && !locked();
+// local: only this device · cloud: the game master's device, saving online · player: a housemate's phone
+// viewer: read-only · test: 🧪 a sandbox copy with a pretend date
+const getMode = () => testCfg ? 'test' : cloud.token && cloud.owner && cloud.repo ? (cloud.role === 'player' ? 'player' : 'cloud') : target ? 'viewer' : 'local';
+const remoteMode = () => getMode() === 'viewer' || getMode() === 'player';
+const locked = () => getMode() !== 'test' && !!store.getItem(LS_PIN) && session.getItem(SS_UNLOCK) !== '1';
+const isAdmin = () => { const m = getMode(); return m === 'test' ? testCfg.as === 'gm' : (m === 'local' || m === 'cloud') && !locked(); };
+// The housemate this phone belongs to (in test mode: who you're playing as).
+const me = () => getMode() === 'player' ? cloud.pid : getMode() === 'test' && testCfg.as !== 'gm' ? testCfg.as : null;
+const isPlayer = () => { const id = me(); return !!id && S.people.some(p => p.id === id && p.active !== false); };
+// Can whoever holds this device act for this person?
+const canAct = pid => isAdmin() || (isPlayer() && pid === me());
 
 const sync = { status: 'idle', sha: null, syncedAt: 0, err: '' };
 const viewer = { loaded: false, at: 0, err: '' };
+let outbox = readJSON(LS_OUTBOX) || []; // a housemate's taps that haven't reached GitHub yet
+const storeOutbox = () => { try { store.setItem(LS_OUTBOX, JSON.stringify(outbox)); } catch { /* full */ } };
 
-let S = getMode() === 'viewer' ? migrate(readJSON(LS_VIEW)) : loadLocal();
-if (getMode() === 'viewer' && readJSON(LS_VIEW)) viewer.loaded = true;
-function loadLocal() { try { const raw = store.getItem(LS_KEY); if (raw) return migrate(JSON.parse(raw)); } catch (e) { console.warn(e); } return defaultState(); }
-function writeLocal() { try { store.setItem(LS_KEY, JSON.stringify(S)); } catch (e) { toast('Could not save on this device: ' + e.message); } }
+let S = remoteMode() ? migrate(readJSON(LS_VIEW)) : loadLocal();
+if (remoteMode() && readJSON(LS_VIEW)) viewer.loaded = true;
+function loadLocal() { try { const raw = store.getItem(getMode() === 'test' ? LS_TEST : LS_KEY); if (raw) return migrate(JSON.parse(raw)); } catch (e) { console.warn(e); } return defaultState(); }
+function writeLocal() { try { store.setItem(getMode() === 'test' ? LS_TEST : LS_KEY, JSON.stringify(S)); } catch (e) { toast('Could not save on this device: ' + e.message); } }
 
-const ui = { tab: 'today', date: todayKey(), person: null, board: 'week', badgeP: null, draw: null, setupOpen: {} };
+const ui = { tab: 'today', date: todayKey(), person: me(), board: 'week', badgeP: null, draw: null, setupOpen: {} };
 
 /* ---------- state helpers ---------- */
 const activePeople = () => S.people.filter(p => p.active !== false);
 const person = id => S.people.find(p => p.id === id);
-function curPerson() { const ppl = activePeople(); let p = ppl.find(x => x.id === ui.person); if (!p) { p = ppl[0]; ui.person = p?.id || null; } return p; }
+function curPerson() { const ppl = activePeople(); let p = ppl.find(x => x.id === ui.person); if (!p) { p = ppl.find(x => x.id === me()) || ppl[0]; ui.person = p?.id || null; } return p; }
 const getDay = k => (S.days[k] ||= { tasks: [], free: {} });
 const findTask = (k, id) => S.days[k]?.tasks.find(t => t.id === id);
 const findSpecial = id => S.specials.find(s => s.id === id);
 const autoLoad = (k, pid, exceptId) => sum((S.days[k]?.tasks || []).filter(t => t.who === pid && t.kind === 'auto' && t.id !== exceptId), t => t.pts);
 const lotteryTasks = () => S.tasks.filter(t => t.mode === 'draw');
 const specialTasks = () => S.tasks.filter(t => isSpecialMode(t.mode));
+const challengeTasks = () => S.tasks.filter(t => t.mode === 'challenge');
 const tierOf = cost => cost >= S.settings.violetAt ? 'violet' : cost >= S.settings.rareAt ? 'rare' : 'common';
-function log(pid, text, icon = '✦') { S.log.unshift({ t: Date.now(), pid, text, icon }); if (S.log.length > 300) S.log.length = 300; }
+function log(pid, text, icon = '✦', t = Date.now()) { S.log.unshift({ t, pid, text, icon }); if (S.log.length > 300) S.log.length = 300; }
 function addPoints(p, n) { p.points += n; if (n > 0) p.peak = Math.max(p.peak || 0, p.points); }
 
 // Every task finished on a day: that day's tasks plus ⭐ specials completed on it.
@@ -565,16 +670,28 @@ function dayInfo(pid, k) {
   const done = auto.filter(t => t.status === 'done').length, pct = done / auto.length * 100;
   return { good: pct >= S.settings.goodPct, pct, done, total: auto.length };
 }
-function gateInfo(pid) {
-  const st = S.settings, t = todayKey(); let count = 0;
-  for (let i = 0; i < st.goodWindow; i++) if (dayInfo(pid, addDays(t, -i))?.good) count++;
-  return { count, ok: count >= st.goodDays };
+// The shop closes for someone for lockDays days after a day where they did less than goodPct % of their
+// assigned tasks. Tasks waiting for review count as done. Days with no assigned tasks (or a free day) never close it.
+function gateInfo(pid, k = todayKey()) {
+  const n = Math.max(0, int(S.settings.lockDays, 1));
+  for (let i = 1; i <= n; i++) {
+    const d = addDays(k, -i), di = dayInfo(pid, d);
+    if (di && !di.good) return { ok: false, k: d, di, opens: addDays(d, n + 1) };
+  }
+  return { ok: true };
+}
+function gateText(p, g, k = todayKey()) {
+  const st = S.settings;
+  if (g.ok) return st.lockDays > 0 ? `✓ Shop open · it closes for ${plural(st.lockDays, 'day')} after a day under ${st.goodPct}% of assigned tasks` : '✓ Shop open';
+  const when = g.k === addDays(k, -1) ? 'Yesterday' : 'On ' + fmtShort(g.k), opens = g.opens === addDays(k, 1) ? 'tomorrow' : fmtShort(g.opens);
+  return `🔒 Shop closed today. ${when} ${p.name} did ${g.di.done}/${g.di.total} assigned tasks (${Math.round(g.di.pct)}%), under ${st.goodPct}%. It opens again ${opens} ✨`;
 }
 function rangeStats(from, to) {
   const out = {}; for (const p of S.people) out[p.id] = { done: 0, pts: 0, good: 0, active: 0 };
   for (const k of allDayKeys()) {
     if (k < from || k > to) continue;
     for (const t of dayTaskList(k)) if (t.who && t.status === 'done' && out[t.who]) { out[t.who].done++; out[t.who].pts += t.pts; }
+    for (const [pid, m] of Object.entries(S.days[k]?.ch || {})) if (out[pid]) out[pid].pts += sum(Object.values(m), c => c.pts || 0);
     for (const p of S.people) { const di = dayInfo(p.id, k); if (di && k <= todayKey()) { out[p.id].active++; if (di.good) out[p.id].good++; } }
   }
   return out;
@@ -592,8 +709,9 @@ function weeklyMVPs() {
 function badgeStats(pid, mvps) {
   const p = person(pid), today = todayKey();
   const bought = S.items.filter(i => i.pid === pid && i.src === 'shop' && i.status !== 'refunded');
-  const s = { done: 0, extras: 0, specials: 0, perfectDays: 0, maxExtrasDay: 0, bestStreak: 0, mvps: 0,
-    peak: p.peak || 0, buys: bought.length, bigBuys: bought.filter(i => i.tier === 'violet').length };
+  const s = { done: 0, extras: 0, specials: 0, perfectDays: 0, maxExtrasDay: 0, bestStreak: 0, mvps: 0, routine: 0, challenges: 0, cat: {}, early: false, late: false,
+    swaps: p.swapCount || 0, peak: p.peak || 0, buys: bought.length, bigBuys: bought.filter(i => i.tier === 'violet').length, spent: sum(bought, i => i.cost || 0) };
+  const tplCat = Object.fromEntries(S.tasks.map(t => [t.id, t.cat]));
   const perTask = {}; let streak = 0;
   for (const k of allDayKeys()) {
     if (k > today) break;
@@ -601,9 +719,13 @@ function badgeStats(pid, mvps) {
     for (const t of dayTaskList(k)) {
       if (t.who !== pid || t.status !== 'done') continue;
       s.done++; perTask[t.name] = (perTask[t.name] || 0) + 1;
-      if (t.kind !== 'auto' && t.src !== 'daily') { s.extras++; ex++; }
+      const cat = t.cat || tplCat[t.tid]; if (cat) s.cat[cat] = (s.cat[cat] || 0) + 1;
+      if (t.src === 'daily') s.routine++;
+      else if (t.kind !== 'auto') { s.extras++; ex++; }
       if (t.kind === 'special') s.specials++;
+      if (t.doneAt) { const h = new Date(t.doneAt).getHours(); if (h >= 4 && h < 9) s.early = true; if (h >= 23 || h < 4) s.late = true; }
     }
+    s.challenges += Object.keys(S.days[k]?.ch?.[pid] || {}).length;
     s.maxExtrasDay = Math.max(s.maxExtrasDay, ex);
     const di = dayInfo(pid, k);
     if (di) {
@@ -628,13 +750,12 @@ function stockText(r) {
   const when = r.refill === 'week' ? ' this week' : r.refill === 'month' ? ' this month' : '';
   return `${stockLeft(r)}/${r.stock} left${when}`;
 }
-function expiryKey(e) {
-  const t = todayKey();
+function expiryKey(e, t = todayKey()) {
   return e === 'week' ? weekEndKey(t) : e === '7d' ? addDays(t, 7) : e === '14d' ? addDays(t, 14) : e === '30d' ? addDays(t, 30) : null;
 }
 const isExpired = i => i.status === 'active' && i.exp && i.exp < todayKey();
-function grantItem(p, r) {
-  const item = { id: uid(), pid: p.id, rid: r.id, name: r.name, emoji: r.emoji, tier: tierOf(r.cost), kind: r.kind || 'normal', cost: r.cost, at: Date.now(), exp: expiryKey(r.expiry), status: 'active', src: 'shop' };
+function grantItem(p, r, k = todayKey(), at = Date.now(), id = uid()) {
+  const item = { id, pid: p.id, rid: r.id, name: r.name, emoji: r.emoji, tier: tierOf(r.cost), kind: r.kind || 'normal', cost: r.cost, at, exp: expiryKey(r.expiry, k), status: 'active', src: 'shop' };
   S.items.unshift(item);
   return item;
 }
@@ -645,12 +766,13 @@ function perRange(per, k) {
   if (per === 'month') { const d = parseKey(k); return [dkey(new Date(d.getFullYear(), d.getMonth(), 1)), dkey(new Date(d.getFullYear(), d.getMonth() + 1, 0))]; }
   const w = weekStartKey(k); return [w, addDays(w, 6)];
 }
-const mkSpecial = (name, pts, per, k, tid = null) => { const [from, to] = perRange(per, k); return { id: uid(), tid, name, pts, per, from, to, kind: 'special', who: null, status: 'todo', doneDay: null }; };
-// Weekly specials come back every week, monthly ones every month. Unfinished ones from
-// a period that has ended are cleared away. Returns true if anything changed.
+const mkSpecial = (name, pts, per, k, tid = null, cat = '', id = uid()) => { const [from, to] = perRange(per, k); return { id, tid, name, pts, cat, per, from, to, kind: 'special', who: null, status: 'todo', doneDay: null }; };
+// Weekly specials come back every week, monthly ones every month. Unfinished ones are cleared away a few days
+// after their week or month ends (so a late tick from a phone still lands). Returns true if anything changed.
+// Ids come from the task and the week or month, so every device makes the same ones.
 function ensureSpecials() {
   const t = todayKey(), before = S.specials.length;
-  S.specials = S.specials.filter(s => s.status === 'done' || s.to >= t);
+  S.specials = S.specials.filter(s => s.status === 'done' || s.to >= addDays(t, -3));
   let changed = S.specials.length !== before, n = 0;
   for (const tpl of S.tasks) {
     if (tpl.mode !== 'week' && tpl.mode !== 'month') continue;
@@ -658,7 +780,7 @@ function ensureSpecials() {
     if (S.spawnLog[tpl.id] === key) continue;
     S.spawnLog[tpl.id] = key; changed = true;
     if (S.specials.some(s => s.tid === tpl.id && s.from <= t && s.to >= t)) continue;
-    S.specials.push(mkSpecial(tpl.name, tpl.pts, tpl.mode, t, tpl.id)); n++;
+    S.specials.push(mkSpecial(tpl.name, tpl.pts, tpl.mode, t, tpl.id, tpl.cat, `s${tpl.id}${key.replace(/-/g, '')}`)); n++;
   }
   for (const id of Object.keys(S.spawnLog)) if (!S.tasks.some(x => x.id === id)) { delete S.spawnLog[id]; changed = true; }
   if (n) log(null, `${plural(n, 'special task')} came up`, '⭐');
@@ -670,15 +792,23 @@ function ensureDaily(k) {
   const add = S.tasks.filter(t => t.mode === 'daily' && !have.has(t.id));
   if (!add.length) return false;
   const d = getDay(k); d.daily = [...(d.daily || []), ...add.map(t => t.id)];
-  add.forEach(t => d.tasks.push({ id: uid(), tid: t.id, name: t.name, cat: t.cat, pts: t.pts, status: 'todo', who: null, kind: 'open', src: 'daily' }));
+  add.forEach(t => d.tasks.push({ id: `d${t.id}${k.replace(/-/g, '')}`, tid: t.id, name: t.name, cat: t.cat, pts: t.pts, status: 'todo', who: null, kind: 'open', src: 'daily' }));
   return true;
 }
-function ensureRecurring() {
-  if (!isAdmin()) return false;
+// Swap requests are tidied away a few days after the day they were about.
+function pruneRequests() {
+  const before = S.requests.length, cut = addDays(todayKey(), -3);
+  S.requests = S.requests.filter(r => r.k >= cut);
+  return S.requests.length !== before;
+}
+// Today's routine tasks and specials. Phones and viewers do this too (on screen only), so everyone sees the same tasks.
+function recur() {
   const a = ensureSpecials(), b = ensureDaily(todayKey());
   const c = ui.date < todayKey() && ui.date >= addDays(todayKey(), -7) ? ensureDaily(ui.date) : false;
-  return a || b || c;
+  return pruneRequests() || a || b || c;
 }
+// True when the game changed and this device should save it.
+function ensureRecurring() { const changed = recur(); return changed && (isAdmin() || getMode() === 'test'); }
 // After a task in the list changes, update copies of it that aren't done yet (from today on).
 function refreshInstances(t) {
   const today = todayKey();
@@ -693,7 +823,7 @@ function refreshInstances(t) {
   S.specials = S.specials.filter(s => {
     if (s.tid !== t.id || s.status === 'done') return true;
     if (!isSpecialMode(t.mode) || (t.mode !== 'manual' && s.per !== t.mode)) return false;
-    Object.assign(s, { name: t.name, pts: t.pts }); return true;
+    Object.assign(s, { name: t.name, pts: t.pts, cat: t.cat }); return true;
   });
 }
 // Take a task out of the list along with its unfinished copies (kept so it can be undone).
@@ -707,21 +837,25 @@ function removeInstances(tid) {
   S.specials = S.specials.filter(s => !specials.includes(s));
   return { days, specials };
 }
-function setSpecialDone(s, done) {
+// review: ticked on a housemate's own phone, so it waits in the game master's 📥 To review.
+function setSpecialDone(s, done, opts = {}) {
   const p = person(s.who); if (!p) return;
   if (done && s.status !== 'done') {
-    const inRange = ui.date >= s.from && ui.date <= s.to && ui.date <= todayKey();
-    s.status = 'done'; s.doneDay = inRange ? ui.date : todayKey(); addPoints(p, s.pts);
-    log(p.id, `finished the special task “${s.name}” (+${s.pts} pts)`, '⭐');
+    const k = opts.day || ui.date, inRange = k >= s.from && k <= s.to && k <= todayKey();
+    s.status = 'done'; s.doneDay = inRange ? k : todayKey(); s.doneAt = opts.at || Date.now(); addPoints(p, s.pts);
+    if (opts.review) s.review = 'pending'; else delete s.review;
+    log(p.id, `finished the special task “${s.name}” (+${s.pts} pts)`, '⭐', opts.at);
   } else if (!done && s.status === 'done') {
-    s.status = 'todo'; s.doneDay = null; p.points -= s.pts;
-    log(p.id, `“${s.name}” un-ticked (−${s.pts} pts)`, '↩️');
+    s.status = 'todo'; s.doneDay = null; s.doneAt = null; delete s.review; p.points -= s.pts;
+    log(p.id, opts.text || `“${s.name}” un-ticked (−${s.pts} pts)`, '↩️', opts.at);
   }
 }
 
 /* ---------- swapping & letting go ---------- */
-// Assigned tasks can be swapped or let go: small ones every swapSmallDays days, big ones every swapBigDays.
-// Extras and specials were volunteered, so letting them go is always free. A 🎟️ swap pass skips the wait once.
+// Swapping with a housemate is free (they have to say yes). Taking a task from Up for grabs that's worth
+// the same or more is free too. Letting go of an assigned task, or trading it for a smaller one, uses a turn:
+// small tasks every swapSmallDays days, big ones (bigFrom+ pts) every swapBigDays. Extras and specials were
+// volunteered, so letting them go is always free. A 🎟️ swap pass (if the shop sells one) skips the wait once.
 const exchangeSize = t => t.kind !== 'auto' ? null : t.pts >= S.settings.bigFrom ? 'big' : 'small';
 const exchangeDays = size => size === 'big' ? S.settings.swapBigDays : S.settings.swapSmallDays;
 function exchangeReady(p, size, k) {
@@ -737,6 +871,21 @@ function spendExchange(p, t, k) {
   const pass = swapPasses(p.id)[0]; if (!pass) return null;
   pass.status = 'used'; pass.usedAt = Date.now(); undo.passId = pass.id; return undo;
 }
+// Does trading assigned task t for x (from Up for grabs) use a turn? Only if x is smaller.
+const tradeCosts = (t, x) => !!exchangeSize(t) && x.pts < t.pts;
+// Swap two tasks' owners (or take one from Up for grabs). Each task takes the other's place: assigned or extra.
+function swapTasks(t, x) {
+  const tw = t.who, tk = t.kind;
+  t.who = x.who || null; t.kind = x.who ? x.kind : 'open';
+  x.who = tw; x.kind = tk;
+}
+const bumpSwaps = (...ids) => ids.forEach(id => { const p = person(id); if (p) p.swapCount = (p.swapCount || 0) + 1; });
+// A swap request still stands if both tasks are untouched and still with the same people.
+function requestValid(r) {
+  const t = findTask(r.k, r.give), x = findTask(r.k, r.take);
+  return r.status === 'open' && !!t && !!x && t.who === r.from && x.who === r.to && t.status === 'todo' && x.status === 'todo';
+}
+const openRequests = () => S.requests.filter(requestValid);
 
 /* ---------- task lottery ---------- */
 // Biggest tasks first, each to whoever has the least load and still fits under the cap.
@@ -759,14 +908,21 @@ function drawTasks(k, present, chosen) {
   return out;
 }
 const mkTask = c => ({ id: uid(), name: c.name, cat: c.cat || '', pts: c.pts, status: 'todo', who: c.who || null, kind: c.who ? 'auto' : 'open' });
-function setDone(t, done) {
+function setDone(t, done, opts = {}) {
   const p = person(t.who);
-  if (done && t.status !== 'done' && p) { t.status = 'done'; t.doneAt = Date.now(); addPoints(p, t.pts); log(p.id, `finished “${t.name}” (+${t.pts} pts)`, '✅'); }
-  else if (!done && t.status === 'done') { t.status = 'todo'; t.doneAt = null; if (p) { p.points -= t.pts; log(p.id, `“${t.name}” un-ticked (−${t.pts} pts)`, '↩️'); } }
+  if (done && t.status !== 'done' && p) {
+    t.status = 'done'; t.doneAt = opts.at || Date.now(); addPoints(p, t.pts);
+    if (opts.review) t.review = 'pending'; else delete t.review;
+    log(p.id, `finished “${t.name}” (+${t.pts} pts)`, '✅', opts.at);
+  } else if (!done && t.status === 'done') {
+    t.status = 'todo'; t.doneAt = null; delete t.review;
+    if (p) { p.points -= t.pts; log(p.id, opts.text || `“${t.name}” un-ticked (−${t.pts} pts)`, '↩️', opts.at); }
+  }
 }
 
 /* ---------- saving & GitHub sync ---------- */
 function save() {
+  if (remoteMode()) return render(); // phones and viewers never write the game file
   S.updatedAt = Date.now();
   writeLocal();
   if (getMode() === 'cloud') schedulePush();
@@ -788,15 +944,19 @@ const ghErr = (res, body, fallback) => { const e = new Error(body?.message || fa
 // Turn GitHub's answers into something a person can act on.
 function friendlyGhError(e, c) {
   const m = e?.message || '';
-  if (e?.status === 401 || /bad credentials/i.test(m)) return 'GitHub didn\'t accept that key. Copy it again (it starts with github_pat_) and paste it here.';
   if (e?.status === 403 && /rate limit/i.test(m)) return 'GitHub is busy. Wait a minute and try again.';
+  if (/failed to fetch|networkerror|load failed/i.test(m)) return 'Couldn\'t reach GitHub. Check your internet and try again.';
+  if (getMode() === 'player') {
+    if (e?.status === 401 || e?.status === 403 || e?.status === 404 || /bad credentials/i.test(m)) return 'This phone\'s link doesn\'t work any more. Ask the game master for a new one.';
+    return m || 'Something went wrong. Try again.';
+  }
+  if (e?.status === 401 || /bad credentials/i.test(m)) return 'GitHub didn\'t accept that key. Copy it again (it starts with github_pat_) and paste it here.';
   if (e?.status === 403) return `The key can't save to ${c.owner}/${c.repo}. Make a new key with the button above, and under “Repository access” choose “Only select repositories” → ${c.repo}.`;
   if (e?.status === 404) return `GitHub can't find ${c.owner}/${c.repo} with this key. Check the spelling, and make sure you picked ${c.repo} under “Repository access” when making the key.`;
-  if (/failed to fetch|networkerror|load failed/i.test(m)) return 'Couldn\'t reach GitHub. Check your internet and try again.';
   return m || 'Something went wrong. Try again.';
 }
-function tokenUrl(owner, repo) {
-  const q = new URLSearchParams({ name: 'Tidy Wish', description: `Lets the Tidy Wish game save to ${owner || 'your'}/${repo || 'tidy-wish'}. Keep it secret!`, expires_in: '366', contents: 'write' });
+function tokenUrl(owner, repo, name = 'Tidy Wish') {
+  const q = new URLSearchParams({ name, description: `Lets the Tidy Wish game save to ${owner || 'your'}/${repo || 'tidy-wish'}. Keep it secret!`, expires_in: '366', contents: 'write' });
   if (owner) q.set('target_name', owner);
   return 'https://github.com/settings/personal-access-tokens/new?' + q.toString();
 }
@@ -836,9 +996,11 @@ function schedulePush(delay = 1500) { clearTimeout(pushTimer); sync.status = 'sa
 async function push() {
   if (pushing) { pushAgain = true; return; }
   pushing = true; sync.status = 'saving'; renderHeader();
-  const snapshotAt = S.updatedAt;
-  try { sync.sha = await remoteWrite(cloudCfg(), S, sync.sha); sync.status = 'ok'; sync.err = ''; sync.syncedAt = snapshotAt; }
-  catch (e) {
+  const snapshotAt = S.updatedAt, processed = S.processed.slice();
+  try {
+    sync.sha = await remoteWrite(cloudCfg(), S, sync.sha); sync.status = 'ok'; sync.err = ''; sync.syncedAt = snapshotAt;
+    tidyInbox(processed); // housemates' events are safely in the game file now
+  } catch (e) {
     if (e.conflict) await handleConflict();
     else { sync.status = navigator.onLine === false ? 'offline' : 'error'; sync.err = friendlyGhError(e, cloudCfg()); }
   }
@@ -860,6 +1022,7 @@ async function handleConflict() {
 async function cloudPull() {
   if (pushing || pushTimer && sync.status === 'saving') return;
   sync.status = 'loading'; renderHeader();
+  let changed = false;
   try {
     const r = await remoteRead(cloudCfg());
     if (r.missing) { sync.sha = null; schedulePush(50); return; }
@@ -868,8 +1031,10 @@ async function cloudPull() {
     if (ru > (S.updatedAt || 0)) { S = migrate(r.data); writeLocal(); }
     else if (ru < (S.updatedAt || 0)) { schedulePush(50); }
     sync.syncedAt = ru; if (sync.status === 'loading') sync.status = 'ok'; sync.err = '';
+    changed = ensureRecurring();
+    if (await importInbox()) changed = true; // what housemates did on their phones
   } catch (e) { sync.status = navigator.onLine === false ? 'offline' : 'error'; sync.err = friendlyGhError(e, cloudCfg()); }
-  if (ensureRecurring()) save(); else render();
+  if (changed || ensureRecurring()) save(); else render();
 }
 let viewerBusy = false;
 async function viewerLoad(manual) {
@@ -883,6 +1048,224 @@ async function viewerLoad(manual) {
     if (manual) toast('Updated ✓');
   } catch (e) { viewer.err = e.message; if (manual) toast('Could not refresh: ' + e.message); }
   viewerBusy = false; render();
+}
+
+/* ---------- housemates' phones ---------- */
+// A housemate's phone never edits the game file. It adds what they did to inbox.json, and the game master's
+// device applies it (with the same checks) the next time it syncs. Meanwhile the phone shows it as done.
+const b64urlEnc = s => b64enc(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+function b64urlDec(s) { s = s.replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; return b64dec(s); }
+const sleep = ms => new Promise(res => setTimeout(res, ms));
+const inboxCfg = c => ({ ...c, path: INBOX_PATH });
+async function readInbox(c) {
+  const r = await remoteRead(inboxCfg(c));
+  return r.missing ? { events: [], sha: null } : { events: Array.isArray(r.data?.events) ? r.data.events : [], sha: r.sha };
+}
+// Changes inbox.json with f(events) (null = nothing to change), retrying if another phone saved at the same moment.
+async function editInbox(c, f) {
+  for (let i = 0; ; i++) {
+    const cur = await readInbox(c), next = f(cur.events);
+    if (!next) return cur.events;
+    try { await remoteWrite(inboxCfg(c), { events: next }, cur.sha); return next; }
+    catch (e) { if (!e.conflict || i >= 5) throw e; await sleep(300 + 400 * i + rand() * 400); }
+  }
+}
+const appendInbox = (c, add) => editInbox(c, ev => { const have = new Set(ev.map(e => e.id)), more = add.filter(e => !have.has(e.id)); return more.length ? [...ev, ...more] : null; });
+
+// Game master: apply housemates' new events. Returns true if anything was applied.
+let inboxDirty = false, wipeInbox = false;
+async function importInbox() {
+  let inbox; try { inbox = await readInbox(cloudCfg()); } catch (e) { console.warn(e); return false; }
+  const seen = new Set(S.processed);
+  const fresh = inbox.events.filter(e => e && e.id && !seen.has(e.id)).sort((a, b) => (a.at || 0) - (b.at || 0));
+  if (inbox.events.length > fresh.length) inboxDirty = true;
+  if (!fresh.length) return false;
+  for (const ev of fresh) {
+    let r; try { r = applyEvent(ev); } catch (err) { console.warn(err); r = nope('something went wrong'); }
+    if (!r.ok && person(ev.pid)) log(ev.pid, `couldn't ${EV_LABEL[ev.type] || 'do that'} (${r.why})`, '⚠️', ev.at);
+    S.processed.push(ev.id);
+  }
+  if (S.processed.length > 2000) S.processed.splice(0, S.processed.length - 2000);
+  inboxDirty = true;
+  return true;
+}
+// Once the game file has the events, they can leave the inbox.
+async function tidyInbox(processed) {
+  const c = cloudCfg();
+  if (wipeInbox) { wipeInbox = false; inboxDirty = false; try { await editInbox(c, ev => ev.length ? [] : null); } catch (e) { console.warn(e); } return; }
+  if (!inboxDirty) return; inboxDirty = false;
+  const done = new Set(processed);
+  try { await editInbox(c, ev => ev.some(e => done.has(e.id)) ? ev.filter(e => !done.has(e.id)) : null); } catch (e) { inboxDirty = true; }
+}
+
+const EV_LABEL = { done: 'tick off a task', daily: 'tick off an every-day task', undo: 'un-tick a task', claim: 'grab a task', letgo: 'let go of a task',
+  trade: 'swap a task', swapAsk: 'ask for a swap', swapAnswer: 'answer a swap', swapCancel: 'cancel a swap', spClaim: 'grab a special task',
+  spDone: 'finish a special task', spUndo: 'un-tick a special task', spLetgo: 'let go of a special task', challenge: 'tick a challenge', buy: 'buy a reward', use: 'use a reward' };
+const OK = { ok: true }, nope = why => ({ ok: false, why });
+// Why person p can't act on task t right now ('' = they can).
+const notMine = (t, p) => !t ? 'that task is gone' : t.who !== p.id ? 'it isn\'t on their list any more' : t.status !== 'todo' ? 'it was already ticked' : '';
+// Something a housemate did on their phone (or in test mode). Checks the rules, then changes the game.
+function applyEvent(ev) {
+  const p = person(ev.pid); if (!p || p.active === false) return nope('they aren\'t in the game');
+  const k = ev.k, at = ev.at || Date.now();
+  switch (ev.type) {
+    case 'done': { const t = findTask(k, ev.id), why = notMine(t, p); if (why) return nope(why); setDone(t, true, { review: true, at }); return OK; }
+    case 'daily': {
+      ensureDaily(k);
+      const t = findTask(k, ev.id);
+      if (!t || t.src !== 'daily') return nope('that task is gone');
+      if (t.who || t.status !== 'todo') return nope('someone already did it');
+      t.who = p.id; t.kind = 'extra'; setDone(t, true, { review: true, at }); return OK;
+    }
+    case 'undo': {
+      const t = findTask(k, ev.id);
+      if (!t || t.who !== p.id || t.status !== 'done') return nope('it isn\'t ticked');
+      if (t.review !== 'pending') return nope('the game master already checked it');
+      setDone(t, false, { at }); if (t.src === 'daily') { t.who = null; t.kind = 'open'; } return OK;
+    }
+    case 'claim': {
+      const t = findTask(k, ev.id);
+      if (!t || t.src === 'daily') return nope('that task is gone');
+      if (t.who || t.status !== 'todo') return nope('someone grabbed it first');
+      t.who = p.id; t.kind = 'extra'; log(p.id, `picked up “${t.name}” as an extra`, '🙋', at); return OK;
+    }
+    case 'letgo': {
+      const t = findTask(k, ev.id), why = notMine(t, p); if (why) return nope(why);
+      if (!spendExchange(p, t, k)) return nope('they have to wait to let go of another task like this');
+      t.who = null; t.kind = 'open'; log(p.id, `let go of “${t.name}” (now up for grabs)`, '🫳', at); return OK;
+    }
+    case 'trade': {
+      const t = findTask(k, ev.id), x = findTask(k, ev.with), why = notMine(t, p); if (why) return nope(why);
+      if (!x || x.who || x.src === 'daily' || x.status !== 'todo') return nope('someone grabbed the other task first');
+      if (tradeCosts(t, x) && !spendExchange(p, t, k)) return nope('they have to wait to swap for a smaller task');
+      swapTasks(t, x); bumpSwaps(p.id); log(p.id, `swapped “${t.name}” for “${x.name}” from Up for grabs`, '🔄', at); return OK;
+    }
+    case 'swapAsk': {
+      const t = findTask(k, ev.id), x = findTask(k, ev.with), o = x && person(x.who), why = notMine(t, p); if (why) return nope(why);
+      if (!o || o.id === p.id || x.status !== 'todo' || x.src === 'daily') return nope('the other task changed');
+      if (S.requests.some(r => r.status === 'open' && r.give === t.id && r.take === x.id)) return nope('they already asked');
+      S.requests.push({ id: ev.id, k, from: p.id, to: o.id, give: t.id, take: x.id, status: 'open', at });
+      log(p.id, `asked ${o.name} to swap “${t.name}” for “${x.name}”`, '🤝', at); return OK;
+    }
+    case 'swapAnswer': {
+      const r = S.requests.find(x => x.id === ev.rid);
+      if (!r || r.to !== p.id || r.status !== 'open') return nope('that request is gone');
+      if (!ev.yes) { r.status = 'declined'; log(p.id, `said no to ${person(r.from)?.name || '?'}'s swap`, '🙅', at); return OK; }
+      return acceptSwap(r, at);
+    }
+    case 'swapCancel': {
+      const r = S.requests.find(x => x.id === ev.rid);
+      if (!r || r.from !== p.id || r.status !== 'open') return nope('that request is gone');
+      r.status = 'cancelled'; return OK;
+    }
+    case 'spClaim': {
+      const s = findSpecial(ev.sid); if (!s) return nope('that special task is gone');
+      if (s.who || s.status !== 'todo') return nope('someone grabbed it first');
+      s.who = p.id; log(p.id, `took on the special task “${s.name}”`, '⭐', at); return OK;
+    }
+    case 'spDone': { const s = findSpecial(ev.sid), why = notMine(s, p); if (why) return nope(why); setSpecialDone(s, true, { review: true, at, day: k }); return OK; }
+    case 'spUndo': {
+      const s = findSpecial(ev.sid);
+      if (!s || s.who !== p.id || s.status !== 'done') return nope('it isn\'t ticked');
+      if (s.review !== 'pending') return nope('the game master already checked it');
+      setSpecialDone(s, false, { at }); return OK;
+    }
+    case 'spLetgo': { const s = findSpecial(ev.sid), why = notMine(s, p); if (why) return nope(why); s.who = null; log(p.id, `let go of the special task “${s.name}”`, '🫳', at); return OK; }
+    case 'challenge': return setChallenge(p, k, ev.tid, !!ev.on, at);
+    case 'buy': return buyReward(p, S.rewards.find(r => r.id === ev.rid), k, at, 'i' + ev.id);
+    case 'use': {
+      const i = S.items.find(x => x.id === ev.iid);
+      if (!i || i.pid !== p.id || i.status !== 'active') return nope('it was already used');
+      return useReward(i, ev.day, at);
+    }
+  }
+  return nope('this app is out of date');
+}
+// Shared by the game master's buttons and housemates' phones.
+function acceptSwap(r, at = Date.now()) {
+  if (!requestValid(r)) { r.status = 'stale'; return nope('one of the tasks changed, so the swap is off'); }
+  const t = findTask(r.k, r.give), x = findTask(r.k, r.take);
+  swapTasks(t, x); r.status = 'accepted'; bumpSwaps(r.from, r.to);
+  log(r.from, `swapped “${t.name}” with ${person(r.to)?.name || '?'}'s “${x.name}”`, '🔄', at); return OK;
+}
+function setChallenge(p, k, tid, on, at = Date.now()) {
+  const tpl = S.tasks.find(x => x.id === tid && x.mode === 'challenge');
+  const day = getDay(k); day.ch ||= {}; const mine = day.ch[p.id] || {};
+  if (on) {
+    if (!tpl) return nope('that challenge is gone');
+    if (mine[tid]) return OK;
+    mine[tid] = { at, pts: tpl.pts, name: tpl.name }; day.ch[p.id] = mine; addPoints(p, tpl.pts);
+    log(p.id, `did the challenge “${tpl.name}”${tpl.pts ? ` (+${plural(tpl.pts, 'pt')})` : ''}`, '💪', at);
+  } else {
+    const c = mine[tid]; if (!c) return OK;
+    delete mine[tid]; p.points -= c.pts || 0;
+    if (!Object.keys(mine).length) delete day.ch[p.id];
+  }
+  return OK;
+}
+function buyReward(p, r, k = todayKey(), at = Date.now(), id = uid()) {
+  if (!r || r.on === false) return nope('that reward isn\'t in the shop');
+  if (!gateInfo(p.id, k).ok) return nope(`${p.name}'s shop is closed today 🔒`);
+  if (stockLeft(r) <= 0) return nope('it\'s sold out');
+  if (p.points < r.cost) return nope(`${p.name} needs ${r.cost - p.points} more pts`);
+  p.points -= r.cost; consume(r);
+  const item = grantItem(p, r, k, at, id);
+  log(p.id, `bought “${r.name}” for ${r.cost} pts`, '🛍️', at);
+  return { ok: true, item };
+}
+function useReward(i, day, at = Date.now()) {
+  if (i.kind === 'freeday') {
+    if (!day) return nope('pick a day');
+    const d = getDay(day); d.free ||= {}; d.free[i.pid] = true;
+    d.tasks.forEach(t => { if (t.who === i.pid && t.kind === 'auto' && t.status !== 'done') { t.who = null; t.kind = 'open'; t.status = 'todo'; } });
+    log(i.pid, `used their free day on ${fmtShort(day)}`, '🌴', at);
+  } else log(i.pid, `used “${i.name}”`, i.emoji, at);
+  i.status = 'used'; i.usedAt = at; return OK;
+}
+
+// Do something as this phone's housemate. It shows straight away and is sent to GitHub in the background.
+let flushTimer = null;
+function dispatch(type, data = {}) {
+  const pid = me(); if (!pid) return null;
+  const ev = { id: uid(), pid, type, at: Date.now(), ...data };
+  const r = applyEvent(ev);
+  if (!r.ok) { toast(`Can't ${EV_LABEL[type] || 'do that'}: ${r.why}`); return null; }
+  if (getMode() === 'test') save();
+  else { outbox.push(ev); storeOutbox(); render(); clearTimeout(flushTimer); flushTimer = setTimeout(() => playerSync(), 700); }
+  return ev;
+}
+// The game as the game master last saved it, plus everything housemates did since.
+function derive(base, events) {
+  S = migrate(base); recur();
+  const seen = new Set(S.processed), list = new Map();
+  for (const e of events) if (e && e.id && !seen.has(e.id) && !list.has(e.id)) list.set(e.id, e);
+  for (const e of [...list.values()].sort((a, b) => (a.at || 0) - (b.at || 0))) { try { applyEvent(e); } catch (err) { console.warn(err); } }
+}
+let playerBusy = false, playerAgain = false;
+async function playerSync(manual) {
+  if (playerBusy) { playerAgain = true; return; }
+  playerBusy = true; sync.status = outbox.length ? 'saving' : 'loading'; renderHeader();
+  const c = cloudCfg();
+  try {
+    const r = await remoteRead(c);
+    if (r.missing) throw new Error('The game master hasn\'t put the game online yet.');
+    try { store.setItem(LS_VIEW, JSON.stringify(r.data)); } catch { /* full */ }
+    const done = new Set(r.data.processed || []);
+    outbox = outbox.filter(e => !done.has(e.id));
+    const inbox = await readInbox(c), have = new Set(inbox.events.map(e => e.id)), send = outbox.filter(e => !have.has(e.id));
+    const events = send.length ? await appendInbox(c, send) : inbox.events;
+    const sent = new Set(events.map(e => e.id));
+    outbox = outbox.filter(e => !sent.has(e.id)); storeOutbox();
+    derive(r.data, [...events, ...outbox]);
+    viewer.loaded = true; viewer.at = Date.now(); viewer.err = '';
+    sync.status = 'ok'; sync.err = '';
+    if (manual) toast('Up to date ✓');
+  } catch (e) {
+    sync.status = navigator.onLine === false ? 'offline' : 'error'; sync.err = viewer.err = friendlyGhError(e, c);
+    if (manual) toast(sync.err);
+  }
+  playerBusy = false; render();
+  if (playerAgain) { playerAgain = false; playerSync(); }
 }
 
 /* ---------- UI plumbing ---------- */
@@ -912,24 +1295,29 @@ function personChips(sel, act = 'selPerson') {
 function renderHeader() {
   const m = getMode(); let s = '';
   if (m === 'local') s = `<span class="status">📱 On this device</span>`;
-  else if (m === 'cloud') {
-    const map = { ok: ['#8fd18a', 'Synced'], saving: ['#f2c46d', 'Saving…'], loading: ['#f2c46d', 'Loading…'], error: ['#ef8a8a', 'Not synced'], offline: ['#ef8a8a', 'Offline'], conflict: ['#ef8a8a', 'Conflict'], idle: ['#cfc6d8', 'Online'] };
-    const [c, l] = map[sync.status] || map.idle;
-    s = `<button class="status" data-act="syncNow" title="${esc(sync.err)}"><i style="background:${c}"></i>${l}</button>`;
+  else if (m === 'test') s = `<span class="status">🧪 Test mode</span>`;
+  else if (m === 'cloud' || m === 'player') {
+    const map = { ok: ['#8fd18a', 'Synced'], saving: ['#f2c46d', m === 'player' ? 'Sending…' : 'Saving…'], loading: ['#f2c46d', 'Loading…'], error: ['#ef8a8a', m === 'player' && outbox.length ? 'Not sent ↻' : 'Not synced'], offline: ['#ef8a8a', 'Offline'], conflict: ['#ef8a8a', 'Conflict'], idle: ['#cfc6d8', 'Online'] };
+    const [c, l] = map[sync.status] || map.idle, p = m === 'player' && person(me());
+    s = `<button class="status" data-act="syncNow" title="${esc(sync.err)}"><i style="background:${c}"></i>${m === 'player' ? `${esc(p?.emoji || '🙋')} ${esc(p?.name || cloud.name || 'Me')} · ` : ''}${l}</button>`;
   } else s = `<button class="status" data-act="refresh">👀 View only · ${viewer.at ? ago(viewer.at) : '…'} ↻</button>`;
-  if (store.getItem(LS_PIN) && m !== 'viewer') s += `<button class="status" data-act="${locked() ? 'unlock' : 'lock'}" aria-label="${locked() ? 'Unlock' : 'Lock'}">${locked() ? '🔒' : '🔓'}</button>`;
+  if (store.getItem(LS_PIN) && (m === 'local' || m === 'cloud')) s += `<button class="status" data-act="${locked() ? 'unlock' : 'lock'}" aria-label="${locked() ? 'Unlock' : 'Lock'}">${locked() ? '🔒' : '🔓'}</button>`;
   $('#status').innerHTML = s;
 }
+// Things waiting for whoever holds this device (a dot on the Today tab).
+const attention = () => isAdmin() ? pendingReviews().length + openRequests().length : isPlayer() ? openRequests().filter(r => r.to === me()).length : 0;
 function render() {
   renderHeader();
-  document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === ui.tab));
-  const v = $('#view');
-  if (getMode() === 'viewer' && !viewer.loaded && ui.tab !== 'setup') {
-    v.innerHTML = `<section class="card center"><div style="font-size:3rem">✨</div><h2>${viewer.err ? 'Hmm…' : 'Loading the board…'}</h2><p class="muted">${esc(viewer.err)}</p>
-      ${viewer.err ? `<div class="row gap wrap" style="justify-content:center"><button class="btn pink" data-act="refresh">Try again</button><button class="btn" data-act="gmLogin">🔑 I'm the game master</button></div>` : ''}</section>`;
+  const dot = attention() > 0;
+  document.querySelectorAll('.tabs button').forEach(b => { b.classList.toggle('on', b.dataset.tab === ui.tab); b.classList.toggle('dot', b.dataset.tab === 'today' && dot); });
+  const v = $('#view'), bar = getMode() === 'test' ? testBar() : '';
+  if (remoteMode() && !viewer.loaded && ui.tab !== 'setup') {
+    const player = getMode() === 'player', err = player ? sync.err : viewer.err;
+    v.innerHTML = `<section class="card center"><div style="font-size:3rem">✨</div><h2>${err ? 'Hmm…' : 'Loading the board…'}</h2><p class="muted">${esc(err)}</p>
+      ${err ? `<div class="row gap wrap" style="justify-content:center"><button class="btn pink" data-act="${player ? 'syncNow' : 'refresh'}">Try again</button>${player ? '' : '<button class="btn" data-act="gmLogin">🔑 I\'m the game master</button>'}</div>` : ''}</section>`;
     return;
   }
-  v.innerHTML = ({ today: viewToday, shop: viewShop, board: viewBoard, setup: viewSetup })[ui.tab]();
+  v.innerHTML = bar + ({ today: viewToday, shop: viewShop, board: viewBoard, setup: viewSetup })[ui.tab]();
 }
 
 /* ---------- views ---------- */
@@ -941,18 +1329,21 @@ function emptyPeople() {
 function viewToday() {
   const k = ui.date, day = S.days[k] || { tasks: [], free: {} };
   if (!activePeople().length) return emptyPeople();
-  const isToday = k === todayKey();
+  const isToday = k === todayKey(), admin = isAdmin(), mid = isPlayer() ? me() : null;
   let h = `<section class="card daynav">
       <button class="icon" data-act="day" data-d="-1" aria-label="Previous day">◀</button>
       <div><div class="dname">${esc(fmtDay(k))}</div>${isToday ? '<span class="pill">Today</span>' : '<button class="pill" data-act="dayToday">↩ Back to today</button>'}</div>
       <button class="icon" data-act="day" data-d="1" aria-label="Next day">▶</button></section>`;
-  if (isAdmin()) h += `<div class="row gap"><button class="btn big pink" data-act="openDraw">🎱 Draw tasks</button><button class="btn big" data-act="openAddTask">＋ Add a task</button></div>`;
-  for (const p of activePeople()) h += personDayCard(p, day, k);
-  if (isAdmin()) h += `<button class="addcard" data-act="quickAdd">＋ Add a housemate</button>`;
+  if (admin) h += `<div class="row gap"><button class="btn big pink" data-act="openDraw">🎱 Draw tasks</button><button class="btn big" data-act="openAssign">✋ Assign tasks</button></div>`;
+  if (admin) h += reviewSection();
+  h += requestsSection();
+  for (const p of activePeople().slice().sort((a, b) => (b.id === mid) - (a.id === mid))) h += personDayCard(p, day, k);
+  if (admin) h += `<button class="addcard" data-act="quickAdd">＋ Add a housemate</button>`;
   h += dailySection(k, day);
   const open = day.tasks.filter(t => !t.who && t.src !== 'daily');
   h += `<section class="card"><h3>🫧 Up for grabs <small>extra tasks anyone can pick</small></h3>
     ${open.length ? open.map(t => taskRow(t, k, true)).join('') : `<p class="muted small">Nothing here. Tasks that didn't fit under anyone's ${S.settings.cap}-pt limit in the draw, or that someone let go, show up here.</p>`}</section>`;
+  h += challengesSection(k, day);
   h += specialsSection(k);
   return h;
 }
@@ -963,12 +1354,14 @@ function personDayCard(p, day, k) {
   const doneN = counted.filter(t => t.status === 'done').length;
   const load = sum(auto, t => t.pts);
   const pct = counted.length ? Math.round(doneN / counted.length * 100) : 0;
-  const earned = sum(dayTaskList(k).filter(t => t.who === p.id && t.status === 'done'), t => t.pts);
+  const all = dayTaskList(k).filter(t => t.who === p.id && t.status === 'done');
+  const earned = sum(all, t => t.pts) + sum(Object.values(day.ch?.[p.id] || {}), c => c.pts || 0);
+  const waiting = all.filter(t => t.review === 'pending').length;
   const routine = day.tasks.filter(t => t.who === p.id && t.src === 'daily' && t.status === 'done');
-  const free = day.free?.[p.id];
+  const free = day.free?.[p.id], you = isPlayer() && p.id === me();
   const good = counted.length && pct >= st.goodPct;
-  return `<section class="card person" style="--pc:${esc(p.color)}">
-    <div class="phead">${avatar(p)}<div class="grow"><b>${esc(p.name)}</b>
+  return `<section class="card person ${you ? 'me' : ''}" style="--pc:${esc(p.color)}">
+    <div class="phead">${avatar(p)}<div class="grow"><b>${esc(p.name)}</b>${you ? ' <span class="pill">you</span>' : ''}
       <div class="muted small">${free ? '🌴 Free day!' : `${load}/${st.cap} pts assigned · ${doneN}/${counted.length} done`}</div></div>
       <div class="earned">+${earned}<small>today</small></div>
       ${isAdmin() ? `<button class="icon" data-act="personDayMenu" data-id="${p.id}" aria-label="Options for ${esc(p.name)}">⋯</button>` : ''}</div>
@@ -976,44 +1369,63 @@ function personDayCard(p, day, k) {
     ${auto.map(t => taskRow(t, k)).join('') || (free ? '' : '<p class="muted small">No tasks yet.</p>')}
     ${extra.length ? `<div class="sub">Extras</div>${extra.map(t => taskRow(t, k)).join('')}` : ''}
     ${routine.length ? `<p class="small muted" style="margin:8px 0 0">🔁 Also did: ${routine.map(t => esc(t.name)).join(', ')}</p>` : ''}
+    ${waiting ? `<p class="small muted" style="margin:6px 0 0">⏳ ${plural(waiting, 'task')} waiting for the game master's check</p>` : ''}
   </section>`;
 }
+const reviewTag = t => t.review === 'pending' && t.status === 'done' ? ' <span class="rv" title="Waiting for the game master\'s check">⏳</span>' : '';
+const canPlayDay = k => k <= todayKey() && k >= addDays(todayKey(), -1); // phones can tick today and yesterday
 function taskRow(t, k, open = false) {
-  const admin = isAdmin();
+  const admin = isAdmin(), mine = isPlayer() && t.who === me() && canPlayDay(k), args = `data-k="${k}" data-id="${t.id}"`;
   const mark = t.status === 'done' ? '✓' : t.status === 'excused' ? '–' : '';
-  const check = open ? '' : `<button class="check" ${admin ? `data-act="toggleTask" data-k="${k}" data-id="${t.id}"` : 'disabled'} aria-label="Mark done">${mark}</button>`;
+  const act = admin ? `data-act="toggleTask" ${args}` : mine && (t.status === 'todo' || t.review === 'pending') ? `data-act="pTick" ${args}` : 'disabled';
+  const check = open ? '' : `<button class="check" ${act} aria-label="Mark done">${mark}</button>`;
+  const claim = open && (admin || (isPlayer() && canPlayDay(k))) ? `<button class="btn sm sage" data-act="${admin ? 'claimTask' : 'pClaim'}" ${args}>Claim</button>` : '';
+  const menu = admin ? `<button class="icon sm" data-act="taskMenu" ${args} aria-label="Task options">⋯</button>` : mine && t.status === 'todo' ? `<button class="icon sm" data-act="pTaskMenu" ${args} aria-label="Swap or let go">⋯</button>` : '';
   return `<div class="task s-${t.status} ${t.kind === 'special' ? 'special' : ''}">${check}
-    <span class="tname">${t.kind === 'special' ? '⭐ ' : ''}${esc(t.name)}${t.status === 'excused' ? ' <span class="muted small">(excused)</span>' : ''}</span>
-    <span class="pts">${t.pts}</span>
-    ${admin && open ? `<button class="btn sm sage" data-act="claimTask" data-k="${k}" data-id="${t.id}">Claim</button>` : ''}
-    ${admin ? `<button class="icon sm" data-act="taskMenu" data-k="${k}" data-id="${t.id}" aria-label="Task options">⋯</button>` : ''}</div>`;
+    <span class="tname">${t.kind === 'special' ? '⭐ ' : ''}${esc(t.name)}${t.status === 'excused' ? ' <span class="muted small">(excused)</span>' : ''}${reviewTag(t)}</span>
+    <span class="pts">${t.pts}</span>${claim}${menu}</div>`;
 }
+const whoTag = p => ` <span class="who" style="--pc:${esc(p.color)}">${esc(p.emoji)} ${esc(p.name)}</span>`;
 // Routine tasks (cats, plants…): not in the lottery, there every day for whoever does them.
 function dailySection(k, day) {
-  const list = day.tasks.filter(t => t.src === 'daily'), admin = isAdmin();
+  const list = day.tasks.filter(t => t.src === 'daily'), admin = isAdmin(), player = isPlayer() && canPlayDay(k);
   if (!list.length && !S.tasks.some(t => t.mode === 'daily')) return '';
   const row = t => {
-    const p = t.who && person(t.who);
+    const p = t.who && person(t.who), args = `data-k="${k}" data-id="${t.id}"`;
+    const act = admin ? `data-act="toggleTask" ${args}` : player && p?.id === me() && t.review === 'pending' ? `data-act="pTick" ${args}` : 'disabled';
     return `<div class="task s-${t.status}">
-      ${p ? `<button class="check" ${admin ? `data-act="toggleTask" data-k="${k}" data-id="${t.id}"` : 'disabled'} aria-label="Mark done">${t.status === 'done' ? '✓' : ''}</button>` : ''}
-      <span class="tname">${esc(t.name)}${p ? ` <span class="who" style="--pc:${esc(p.color)}">${esc(p.emoji)} ${esc(p.name)}</span>` : ''}</span>
+      ${p ? `<button class="check" ${act} aria-label="Mark done">${t.status === 'done' ? '✓' : ''}</button>` : ''}
+      <span class="tname">${esc(t.name)}${p ? whoTag(p) : ''}${reviewTag(t)}</span>
       <span class="pts">${t.pts}</span>
-      ${admin && !p ? `<button class="btn sm sage" data-act="dailyDone" data-k="${k}" data-id="${t.id}">Done by…</button>` : ''}
-      ${admin ? `<button class="icon sm" data-act="taskMenu" data-k="${k}" data-id="${t.id}" aria-label="Task options">⋯</button>` : ''}</div>`;
+      ${!p && admin ? `<button class="btn sm sage" data-act="dailyDone" ${args}>Done by…</button>` : ''}
+      ${!p && !admin && player ? `<button class="btn sm sage" data-act="pDaily" ${args}>✓ I did it</button>` : ''}
+      ${admin ? `<button class="icon sm" data-act="taskMenu" ${args} aria-label="Task options">⋯</button>` : ''}</div>`;
   };
   return `<section class="card"><h3>🔁 Every day <small>up for grabs · not in the lottery</small></h3>
     ${list.map(row).join('') || `<p class="muted small">${admin ? 'They show up here each day.' : 'Nothing yet today.'}</p>`}</section>`;
 }
+// Personal challenges: anyone can tick them for themselves, every day. Tiny points, just for the habit.
+function challengesSection(k, day) {
+  const list = challengeTasks(); if (!list.length) return '';
+  const admin = isAdmin(), ch = day.ch || {};
+  const rows = list.map(t => `<div class="chrow"><div class="row gap"><b class="grow small">${esc(t.name)}</b><span class="pts">${t.pts}</span></div>
+    <div class="chips wrap">${activePeople().map(p => {
+      const on = !!ch[p.id]?.[t.id], can = admin || (isPlayer() && p.id === me() && canPlayDay(k));
+      return `<button class="chip ${on ? 'on' : ''}" style="--pc:${esc(p.color)}" ${can ? `data-act="chTick" data-k="${k}" data-tid="${t.id}" data-p="${p.id}"` : 'disabled'} aria-pressed="${on}">${on ? '✓' : esc(p.emoji)} ${esc(p.name)}</button>`;
+    }).join('')}</div></div>`).join('');
+  return `<section class="card"><h3>💪 Personal challenges <small>just for you · tiny bonus points</small></h3>${rows}</section>`;
+}
 function specialsSection(k) {
-  const list = S.specials.filter(s => s.from <= k && s.to >= k), admin = isAdmin();
+  const list = S.specials.filter(s => s.from <= k && s.to >= k), admin = isAdmin(), player = isPlayer();
   const row = s => {
-    const p = s.who && person(s.who);
+    const p = s.who && person(s.who), mine = player && p?.id === me();
+    const act = admin ? `data-act="toggleSpecial" data-id="${s.id}"` : mine && (s.status === 'todo' || s.review === 'pending') ? `data-act="pSpTick" data-id="${s.id}"` : 'disabled';
     return `<div class="task special s-${s.status}">
-      ${p ? `<button class="check" ${admin ? `data-act="toggleSpecial" data-id="${s.id}"` : 'disabled'} aria-label="Mark done">${s.status === 'done' ? '✓' : ''}</button>` : ''}
-      <span class="tname">⭐ ${esc(s.name)}${p ? ` <span class="who" style="--pc:${esc(p.color)}">${esc(p.emoji)} ${esc(p.name)}</span>` : ''}</span>
+      ${p ? `<button class="check" ${act} aria-label="Mark done">${s.status === 'done' ? '✓' : ''}</button>` : ''}
+      <span class="tname">⭐ ${esc(s.name)}${p ? whoTag(p) : ''}${reviewTag(s)}</span>
       <span class="pts">${s.pts}</span>
-      ${admin && !p ? `<button class="btn sm sage" data-act="claimSpecial" data-id="${s.id}">Claim</button>` : ''}
-      ${admin ? `<button class="icon sm" data-act="specialMenu" data-id="${s.id}" aria-label="Special task options">⋯</button>` : ''}</div>`;
+      ${!p && (admin || player) ? `<button class="btn sm sage" data-act="${admin ? 'claimSpecial' : 'pSpClaim'}" data-id="${s.id}">Claim</button>` : ''}
+      ${admin ? `<button class="icon sm" data-act="specialMenu" data-id="${s.id}" aria-label="Special task options">⋯</button>` : mine && s.status === 'todo' ? `<button class="icon sm" data-act="pSpMenu" data-id="${s.id}" aria-label="Let go">⋯</button>` : ''}</div>`;
   };
   const groups = [['week', 'This week'], ['month', 'This month']].map(([per, label]) => {
     const g = list.filter(s => s.per === per).sort((a, b) => b.pts - a.pts);
@@ -1024,17 +1436,48 @@ function specialsSection(k) {
     ${groups || `<p class="muted small">No special tasks right now.${admin ? ' Tap ＋ Add to put one up.' : ''}</p>`}
     <p class="small muted" style="margin:8px 0 0">Worth ${SPECIAL_MIN}–${SPECIAL_MAX} pts, on top of the daily ${S.settings.cap}. Weekly ones come back every ${day}, monthly ones on the 1st. Unfinished ones vanish when their week or month ends.</p></section>`;
 }
+// Tasks housemates ticked on their phones, waiting for the game master to check.
+function pendingReviews() {
+  const out = [];
+  for (const [k, d] of Object.entries(S.days)) for (const t of d.tasks) if (t.review === 'pending' && t.status === 'done') out.push({ k, t });
+  for (const s of S.specials) if (s.review === 'pending' && s.status === 'done') out.push({ k: s.doneDay, t: s, sp: true });
+  return out.sort((a, b) => (b.t.doneAt || 0) - (a.t.doneAt || 0));
+}
+function reviewSection() {
+  const list = pendingReviews(); if (!list.length) return '';
+  const row = ({ k, t, sp }) => {
+    const p = person(t.who), args = sp ? `data-sp="1" data-id="${t.id}"` : `data-k="${k}" data-id="${t.id}"`;
+    return `<div class="lrow">${p ? avatar(p, true) : ''}<span class="grow small"><b>${sp ? '⭐ ' : ''}${esc(t.name)}</b><br><span class="muted">${esc(p?.name || '?')} · ${k === todayKey() ? 'today' : esc(fmtShort(k))}${t.doneAt ? ' · ' + ago(t.doneAt) : ''}</span></span><span class="pts">${t.pts}</span>
+      <button class="btn sm sage" data-act="rvOk" ${args} aria-label="Looks done">✓</button><button class="btn sm" data-act="rvReopen" ${args}>↩ Reopen</button></div>`;
+  };
+  return `<section class="card review"><div class="row between gap"><h3 style="margin:0">📥 To review <small>ticked on phones</small></h3>${list.length > 1 ? '<button class="btn sm sage" data-act="rvAll">✓ All good</button>' : ''}</div>
+    <p class="small muted" style="margin:4px 0 0">The points are already counted. If something isn't really done, ↩ Reopen puts it back on their list and takes the points off. For an extra penalty, use ± in ⚙️ Setup → Housemates.</p>
+    ${list.map(row).join('')}</section>`;
+}
+function requestsSection() {
+  const admin = isAdmin(), mid = isPlayer() ? me() : null;
+  const list = openRequests().filter(r => admin || r.from === mid || r.to === mid);
+  if (!list.length) return '';
+  const row = r => {
+    const t = findTask(r.k, r.give), x = findTask(r.k, r.take), a = person(r.from), b = person(r.to), when = r.k === todayKey() ? '' : ` · ${esc(fmtShort(r.k))}`;
+    const btn = (v, label, cls = '') => `<button class="btn sm ${cls}" data-act="reqAnswer" data-rid="${r.id}" data-v="${v}">${label}</button>`;
+    if (r.to === mid) return `<div class="lrow">${avatar(a, true)}<span class="grow small"><b>${esc(a.name)}</b> asks: you do “${esc(t.name)}” (${t.pts}), they do your “${esc(x.name)}” (${x.pts})${when}</span>${btn('yes', '✓ Yes', 'sage')}${btn('no', '✕ No')}</div>`;
+    if (r.from === mid) return `<div class="lrow">${avatar(b, true)}<span class="grow small">You asked <b>${esc(b.name)}</b>: they do “${esc(t.name)}”, you do their “${esc(x.name)}”${when} <span class="muted">· waiting</span></span>${btn('cancel', 'Cancel')}</div>`;
+    return `<div class="lrow"><span class="grow small"><b>${esc(a.name)}</b> ⇄ <b>${esc(b.name)}</b>: “${esc(t.name)}” (${t.pts}) for “${esc(x.name)}” (${x.pts})${when} <span class="muted">· waiting for ${esc(b.name)}</span></span>${btn('yes', `✓ Yes for ${esc(b.name)}`, 'sage')}${btn('no', '✕')}</div>`;
+  };
+  return `<section class="card"><h3>🤝 Swap requests</h3>${list.map(row).join('')}</section>`;
+}
 
 function viewShop() {
   if (!activePeople().length) return emptyPeople();
-  const p = curPerson(), st = S.settings, g = gateInfo(p.id), admin = isAdmin();
-  const mine = S.items.filter(i => i.pid === p.id);
-  const ready = mine.filter(i => i.status === 'active' && !isExpired(i));
-  const past = mine.filter(i => !(i.status === 'active' && !isExpired(i))).slice(0, 40);
+  const p = curPerson(), g = gateInfo(p.id), admin = isAdmin(), mine = canAct(p.id);
+  const items = S.items.filter(i => i.pid === p.id);
+  const ready = items.filter(i => i.status === 'active' && !isExpired(i));
+  const past = items.filter(i => !(i.status === 'active' && !isExpired(i))).slice(0, 40);
   const statusLabel = i => ({ used: 'used', refunded: 'refunded', dissolved: 'turned into stardust' }[i.status] || 'expired');
   const itemCard = i => `<div class="item tier-${i.tier}"><div class="ie">${esc(i.emoji)}</div><b>${esc(i.name)}</b>
      <div class="meta">${i.exp ? 'use by ' + esc(fmtShort(i.exp)) : 'no expiry'}${i.kind === 'swappass' ? ' · use it from a task\'s ⋯ menu' : ''}</div>
-     ${admin ? `<div class="acts"><button class="btn sm sage" data-act="useItem" data-id="${i.id}">Use ✓</button>${i.src === 'shop' ? `<button class="btn sm" data-act="refundItem" data-id="${i.id}">↩ Refund</button>` : ''}</div>` : ''}</div>`;
+     ${mine ? `<div class="acts"><button class="btn sm sage" data-act="useItem" data-id="${i.id}">Use ✓</button>${admin && i.src === 'shop' ? `<button class="btn sm" data-act="refundItem" data-id="${i.id}">↩ Refund</button>` : ''}</div>` : ''}</div>`;
   const shop = TIER_ORDER.map(tier => {
     const list = S.rewards.filter(r => r.on !== false && tierOf(r.cost) === tier).sort((a, b) => a.cost - b.cost);
     if (!list.length) return '';
@@ -1042,12 +1485,12 @@ function viewShop() {
       const left = stockLeft(r), short = r.cost - p.points, can = g.ok && left > 0 && short <= 0;
       const note = left <= 0 ? `Sold out${r.refill !== 'none' ? ` · back ${r.refill === 'week' ? 'next week' : 'next month'}` : ''}` : `${stockText(r)}${short > 0 ? ` · ${short} more pts needed` : ''}`;
       return `<div class="shoprow ${left <= 0 ? 'off' : ''}"><span class="e">${esc(r.emoji)}</span><span class="grow"><b class="small">${esc(r.name)}</b><br><span class="muted small">${esc(note)}</span></span>
-        ${priceTag(r.cost)}${admin ? `<button class="btn sm pink" data-act="buy" data-id="${r.id}" ${can ? '' : 'disabled'}>Buy</button>` : ''}</div>`;
+        ${priceTag(r.cost)}${mine ? `<button class="btn sm pink" data-act="buy" data-id="${r.id}" ${can ? '' : 'disabled'}>Buy</button>` : ''}</div>`;
     }).join('');
   }).join('');
   return `${personChips(p.id)}
   <section class="card wallet"><div class="row gap">${avatar(p)}<div class="grow"><b>${esc(p.name)}</b><div class="small muted">Points to spend</div></div><div class="bal">${p.points}<small>pts</small></div></div>
-    <div class="gate ${g.ok ? 'ok' : ''}">${g.ok ? `✓ Shop open · ${plural(g.count, 'good day')} in the last ${st.goodWindow} days` : `🔒 The shop opens after ${plural(st.goodDays, 'good day')} (≥${st.goodPct}% of assigned tasks done) in the last ${st.goodWindow} days · ${g.count}/${st.goodDays} so far`}</div></section>
+    <div class="gate ${g.ok ? 'ok' : ''}">${esc(gateText(p, g))}</div></section>
   ${ready.length || past.length ? `<section class="card"><h3>🎒 Ready to use <small>${ready.length}</small></h3>
     ${ready.length ? `<div class="items">${ready.map(itemCard).join('')}</div>` : '<p class="muted small">Nothing waiting to be used.</p>'}
     ${past.length ? `<details style="margin-top:10px"><summary class="small">History</summary>${past.map(i => `<div class="lrow"><span class="e">${esc(i.emoji)}</span><span class="grow small">${esc(i.name)} <span class="muted">· ${statusLabel(i)}</span></span></div>`).join('')}</details>` : ''}</section>` : ''}
@@ -1090,14 +1533,10 @@ function viewBoard() {
 
 function viewSetup() {
   const mode = getMode(), c = cloudCfg();
-  if (!isAdmin()) {
-    return `<section class="card"><h3>👀 You're viewing</h3><p class="small">This board is read-only. Only the game master can tick off tasks and buy rewards.</p></section>
-      ${mode === 'viewer' ? `<details class="card setsec" data-sec="login" ${ui.setupOpen.login || !viewer.loaded ? 'open' : ''}><summary>🔑 Game master login</summary>${connectForm(c)}</details>` : ''}
-      ${locked() ? `<button class="btn big lav" data-act="unlock">🔓 Unlock editing</button>` : ''}`;
-  }
-  const st = S.settings, open = k => ui.setupOpen[k] ? 'open' : '';
+  if (!isAdmin()) return setupForOthers(mode, c);
+  const st = S.settings, open = k => ui.setupOpen[k] ? 'open' : '', test = mode === 'test';
   const peopleRows = activePeople().map(p => `<div class="lrow">${avatar(p, true)}<span class="grow"><b>${esc(p.name)}</b><br><span class="small muted">${p.points} pts</span></span>
-     <button class="icon sm" data-act="editPerson" data-id="${p.id}" aria-label="Edit ${esc(p.name)}">✏️</button><button class="icon sm" data-act="adjustPerson" data-id="${p.id}" aria-label="Adjust points">±</button><button class="icon sm" data-act="badgePerson" data-id="${p.id}" aria-label="Give badge">🏅</button><button class="btn sm danger" data-act="removePerson" data-id="${p.id}">Remove</button></div>`).join('');
+     <button class="icon sm" data-act="invite" data-id="${p.id}" aria-label="${esc(p.name)}'s own link">🔗</button><button class="icon sm" data-act="editPerson" data-id="${p.id}" aria-label="Edit ${esc(p.name)}">✏️</button><button class="icon sm" data-act="adjustPerson" data-id="${p.id}" aria-label="Adjust points">±</button><button class="icon sm" data-act="badgePerson" data-id="${p.id}" aria-label="Give badge">🏅</button><button class="btn sm danger" data-act="removePerson" data-id="${p.id}">Remove</button></div>`).join('');
   const removed = S.people.filter(p => p.active === false);
   const removedRows = removed.map(p => `<div class="lrow">${avatar(p, true)}<span class="grow"><b>${esc(p.name)}</b><br><span class="small muted">${p.points} pts kept</span></span><button class="btn sm sage" data-act="restorePerson" data-id="${p.id}">Bring back</button><button class="icon sm" data-act="deletePerson" data-id="${p.id}" aria-label="Delete ${esc(p.name)} forever">🗑️</button></div>`).join('');
   const stepper = t => {
@@ -1109,25 +1548,34 @@ function viewSetup() {
   const taskGroups = [
     ['draw', '🎱 In the lottery', `1–${MAX_NORMAL} pts · drawn at random, up to ${st.cap} pts per person a day`],
     ['daily', '🔁 Every day, up for grabs', `1–${MAX_NORMAL} pts · not in the lottery: there every day for whoever does them`],
+    ['challenge', '💪 Personal challenges', '0–2 pts · anyone can tick them for themselves, every day'],
     ['week', '⭐ Specials every week', `${sp} · big jobs, up for grabs all week`],
     ['month', '⭐ Specials every month', `${sp} · big jobs, up for grabs all month`],
     ['manual', '⭐ Specials when I put them up', `${sp} · put them up from Today → Special tasks → ＋ Add`],
-  ].map(([mode, title, note]) => {
-    const list = S.tasks.filter(t => t.mode === mode), key = 'm-' + mode;
-    const rows = mode === 'draw' || mode === 'daily'
+  ].map(([m, title, note]) => {
+    const list = S.tasks.filter(t => t.mode === m), key = 'm-' + m;
+    const rows = m === 'draw' || m === 'daily'
       ? byRoom(list).map(([cat, l]) => `<div class="sub">${esc(roomLabel(cat))}</div>` + l.sort((a, b) => b.pts - a.pts).map(tplRow).join('')).join('')
       : list.sort((a, b) => b.pts - a.pts).map(tplRow).join('');
     return `<details class="grp" data-sec="${key}" ${ui.setupOpen[key] === false ? '' : 'open'}><summary>${title} <small class="muted">(${list.length})</small></summary>
-      <div class="row between gap"><p class="small muted" style="margin:2px 0">${note}</p><button class="btn sm sky" data-act="editTpl" data-id="" data-mode="${mode}">＋ Add</button></div>
+      <div class="row between gap"><p class="small muted" style="margin:2px 0">${note}</p><button class="btn sm sky" data-act="editTpl" data-id="" data-mode="${m}">＋ Add</button></div>
       ${rows || '<p class="muted small">None yet.</p>'}</details>`;
   }).join('');
   const rewardRows = TIER_ORDER.map(tier => {
     const list = S.rewards.filter(r => tierOf(r.cost) === tier).sort((a, b) => a.cost - b.cost);
     return list.length ? `<div class="sub tier-head t-${tier}">${TIERS[tier].stars} ${TIERS[tier].label}</div>` + list.map(r => `<div class="lrow" style="${r.on === false ? 'opacity:.45' : ''}"><span class="e">${esc(r.emoji)}</span><span class="grow small"><b>${esc(r.name)}</b><br><span class="muted">${esc(stockText(r))} · valid ${esc((EXPIRY[r.expiry] || r.expiry).toLowerCase())}${r.on === false ? ' · hidden' : ''}</span></span>${priceTag(r.cost)}<button class="icon sm" data-act="editReward" data-id="${r.id}" aria-label="Edit ${esc(r.name)}">✏️</button></div>`).join('') : '';
   }).join('');
+  const share = test ? '<p class="small">Paused in 🧪 test mode: nothing you do here is saved online.</p>'
+    : mode === 'cloud' ? `<p class="small">✅ Connected to <code>${esc(c.owner)}/${esc(c.repo)}</code>. Every change is saved there.</p>
+      <p class="small">🔗 Each housemate gets <b>their own link</b> from 👥 Housemates above, so they can tick off their tasks on their phone. Anyone else can watch (read-only) at:</p>
+      <p><code>${esc(pagesUrl())}</code></p>
+      <div class="row gap wrap"><button class="btn" data-act="copyLink">Copy watch link</button><button class="btn" data-act="syncNow">Sync now</button><button class="btn danger" data-act="disconnect">Disconnect this device</button></div>
+      ${sync.err ? `<p class="small" style="color:#b4434d">Last error: ${esc(sync.err)}</p>` : ''}`
+    : connectForm(c);
   return `
   <section class="card"><div class="row between"><h3 style="margin:0">👥 Housemates <small>${activePeople().length}</small></h3><button class="btn sm pink" data-act="quickAdd">＋ Add</button></div>
     ${peopleRows || '<p class="muted small">Nobody yet. Tap ＋ Add.</p>'}
+    ${peopleRows ? '<p class="small muted" style="margin:8px 0 0">🔗 = their own link, to tick off tasks from their phone · ± = add or take away points</p>' : ''}
     ${removed.length ? `<details style="margin-top:10px"><summary class="small">Removed housemates (${removed.length})</summary><p class="small muted" style="margin:4px 0">Their points, rewards and history are kept. Bring them back anytime, or 🗑️ to delete forever.</p>${removedRows}</details>` : ''}
   </section>
   <details class="card setsec" ${open('tasks')} data-sec="tasks"><summary>🧽 Tasks & points <small class="muted">(${S.tasks.length})</small></summary>
@@ -1141,33 +1589,70 @@ function viewSetup() {
   <details class="card setsec" ${open('rules')} data-sec="rules"><summary>📏 House rules</summary>
     <div class="grid2">
       <div><label class="f">Max assigned pts / person / day</label><input id="s-cap" type="number" min="1" value="${st.cap}"></div>
-      <div><label class="f">Good day = at least (%)</label><input id="s-gpct" type="number" min="0" max="100" value="${st.goodPct}"></div>
-      <div><label class="f">Good days needed to shop</label><input id="s-gdays" type="number" min="0" value="${st.goodDays}"></div>
-      <div><label class="f">…within the last (days)</label><input id="s-gwin" type="number" min="1" value="${st.goodWindow}"></div>
       <div><label class="f">Week starts on</label><select id="s-wk"><option value="1" ${st.weekStart === 1 ? 'selected' : ''}>Monday</option><option value="0" ${st.weekStart === 0 ? 'selected' : ''}>Sunday</option></select></div>
+    </div>
+    <div class="sub">🔒 Shop lock</div>
+    <div class="grid2">
+      <div><label class="f">A good day = at least (%) of assigned tasks</label><input id="s-gpct" type="number" min="0" max="100" value="${st.goodPct}"></div>
+      <div><label class="f">Shop closes for (days) after a day under that</label><input id="s-lock" type="number" min="0" value="${st.lockDays}"></div>
+    </div>
+    <div class="sub">🎨 Reward colours</div>
+    <div class="grid2">
       <div><label class="f">Red from (pts)</label><input id="s-rare" type="number" min="1" value="${st.rareAt}"></div>
       <div><label class="f">Violet from (pts)</label><input id="s-violet" type="number" min="1" value="${st.violetAt}"></div>
     </div>
-    <div class="sub">🤝 Swapping & letting go of assigned tasks</div>
+    <div class="sub">🤝 Letting go of assigned tasks</div>
     <div class="grid2">
       <div><label class="f">Small task: once every (days)</label><input id="s-sws" type="number" min="0" value="${st.swapSmallDays}"></div>
       <div><label class="f">Big task: once every (days)</label><input id="s-swb" type="number" min="0" value="${st.swapBigDays}"></div>
       <div><label class="f">Big tasks start at (pts)</label><input id="s-big" type="number" min="1" max="${MAX_NORMAL}" value="${st.bigFrom}"></div>
     </div>
-    <p class="small muted">Extras and ⭐ specials can always be let go. A 🎟️ swap pass from the shop skips the wait once.</p>
+    <p class="small muted">Swapping with a housemate is always free (they say yes on their phone, or you swap for them). Taking a task worth the same or more from Up for grabs is free too. Letting go, or taking a smaller one, follows the waits above. Extras and ⭐ specials can always be let go.${S.rewards.some(r => r.kind === 'swappass' && r.on !== false) ? ' A 🎟️ swap pass skips the wait once.' : ''}</p>
     <button class="btn pink" data-act="saveRules" style="margin-top:12px">Save rules</button></details>
-  <details class="card setsec" ${open('share')} data-sec="share"><summary>☁️ Sharing with housemates</summary>
-    ${mode === 'cloud' ? `<p class="small">✅ Connected to <code>${esc(c.owner)}/${esc(c.repo)}</code>. Every change is saved there, and housemates see it at:</p>
-      <p><code>${esc(pagesUrl())}</code></p>
-      <div class="row gap wrap"><button class="btn" data-act="copyLink">Copy link</button><button class="btn" data-act="syncNow">Sync now</button><button class="btn danger" data-act="disconnect">Disconnect this device</button></div>
-      ${sync.err ? `<p class="small" style="color:#b4434d">Last error: ${esc(sync.err)}</p>` : ''}`
-      : connectForm(c)}</details>
-  <details class="card setsec" ${open('backup')} data-sec="backup"><summary>💾 Backup, lock & reset</summary>
+  <details class="card setsec" ${open('share')} data-sec="share"><summary>☁️ Sharing with housemates</summary>${share}</details>
+  <details class="card setsec" ${open('test')} data-sec="test"><summary>🧪 Test mode & starting over</summary>
+    ${test ? `<p class="small">You're in test mode. Use the bar at the top to skip ahead a day and to play as anyone. Leaving brings the real game back, untouched.</p>
+      <div class="row gap wrap"><button class="btn" data-act="testReset">♻️ Start the test over</button><button class="btn danger" data-act="testExit">✕ Leave test mode</button></div>`
+    : `<p class="small">Try everything without touching the real game: tick tasks as different housemates, review them, skip ahead a day to see the shop lock, buy things. Nothing in test mode is saved online, and leaving it brings the real game back.</p>
+      <div class="row gap wrap"><button class="btn lav" data-act="testStart" data-v="copy">🧪 Test with a copy of the game</button><button class="btn" data-act="testStart" data-v="blank">🧪 Test with an empty game</button></div>`}
+    <div class="sub">💣 Danger zone</div>
+    <p class="small muted">${test ? 'Wipes the test game only.' : `Deletes housemates, points, history, tasks and rewards${mode === 'cloud' ? ', here <b>and online</b>' : ''}, and starts fresh with the starter lists. Housemates' links stop working, so you'd send new ones.`}</p>
+    <button class="btn danger" data-act="resetAll">💣 Delete everything & start over</button></details>
+  <details class="card setsec" ${open('backup')} data-sec="backup"><summary>💾 Backup & lock</summary>
     <div class="row gap wrap"><button class="btn" data-act="exportData">⬇️ Download backup</button><button class="btn" data-act="importData">⬆️ Restore backup</button></div>
     <label class="f">Lock PIN for this device <span class="muted small">(stops others from ticking tasks if they borrow your phone)</span></label>
-    <div class="row gap"><input id="pin" type="password" inputmode="numeric" placeholder="${store.getItem(LS_PIN) ? 'PIN is set' : 'e.g. 1234'}" class="grow" maxlength="12"><button class="btn" data-act="setPin">Set</button>${store.getItem(LS_PIN) ? '<button class="btn" data-act="clearPin">Remove</button>' : ''}</div>
-    <div style="margin-top:14px"><button class="btn danger" data-act="resetAll">Reset everything</button></div></details>
+    <div class="row gap"><input id="pin" type="password" inputmode="numeric" placeholder="${store.getItem(LS_PIN) ? 'PIN is set' : 'e.g. 1234'}" class="grow" maxlength="12"><button class="btn" data-act="setPin">Set</button>${store.getItem(LS_PIN) ? '<button class="btn" data-act="clearPin">Remove</button>' : ''}</div></details>
   <p class="center small muted">Tidy Wish ✦ made with love for a tidier home</p>`;
+}
+// Setup for housemates' phones, viewers, and test mode while playing as someone.
+function setupForOthers(mode, c) {
+  const p = person(me());
+  if (mode === 'test') return `<section class="card"><h3>🧪 Playing as ${esc(p?.name || '…')}</h3><p class="small">This is what ${esc(p?.name || 'they')} see${p ? 's' : ''} on their own phone. Tap 👑 Game master in the bar at the top to get your Setup back.</p></section>${rulesCard()}`;
+  if (mode === 'player') return `<section class="card"><h3>🙋 This phone is ${p ? esc(p.emoji + ' ' + p.name) + '\'s' : 'a housemate\'s'}</h3>
+      ${p ? '<p class="small">Tick off your tasks, grab extras, swap and shop with your points. The game master checks what you tick (⏳ means it\'s waiting for a check).</p>' : '<p class="small">This link belongs to someone who isn\'t in the game any more. Ask the game master for a new link.</p>'}
+      ${outbox.length ? `<p class="small" style="color:#b4434d">${plural(outbox.length, 'change')} not sent yet. They'll go as soon as you're online.</p>` : ''}
+      <div class="row gap wrap"><button class="btn" data-act="syncNow">↻ Sync now</button><button class="btn danger" data-act="leavePlayer">Disconnect this phone</button></div></section>${rulesCard()}`;
+  return `<section class="card"><h3>👀 You're viewing</h3><p class="small">This board is read-only. Housemates: ask the game master for your own link, so you can tick off your tasks from your phone.</p></section>${viewer.loaded ? rulesCard() : ''}
+    ${mode === 'viewer' ? `<details class="card setsec" data-sec="login" ${ui.setupOpen.login || !viewer.loaded ? 'open' : ''}><summary>🔑 Game master login</summary>${connectForm(c)}</details>` : ''}
+    ${locked() ? `<button class="btn big lav" data-act="unlock">🔓 Unlock editing</button>` : ''}`;
+}
+function rulesCard() {
+  const st = S.settings;
+  return `<section class="card"><h3>📏 How it works</h3><ul class="small rules">
+    <li>🎱 Each day everyone gets up to ${st.cap} pts of tasks from the lottery (or the game master assigns them).</li>
+    <li>✅ Tick off your tasks when they're done. The game master checks them (⏳) and can reopen one that isn't really done.</li>
+    <li>🫧 Grab extras from Up for grabs, ⭐ special tasks and 🔁 every-day tasks for bonus points. 💪 Personal challenges are tiny bonuses.</li>
+    <li>🤝 Swapping with a housemate is free: ask, and they say yes or no. Taking a task worth the same or more from Up for grabs is free too.</li>
+    <li>🫳 Letting go of an assigned task (or taking a smaller one): small tasks once every ${plural(st.swapSmallDays, 'day')}, big ones (${st.bigFrom}+ pts) once every ${plural(st.swapBigDays, 'day')}.</li>
+    ${st.lockDays > 0 ? `<li>🔒 Your shop closes for ${plural(st.lockDays, 'day')} after a day where you did less than ${st.goodPct}% of your assigned tasks.</li>` : ''}
+  </ul></section>`;
+}
+function testBar() {
+  const t = todayKey(), as = testCfg.as;
+  return `<section class="card testbar"><div class="row between gap wrap"><b>🧪 Test mode</b><span class="small">Pretend date: <b>${esc(fmtShort(t))}</b>${testCfg.offset ? ` <span class="muted">(+${plural(testCfg.offset, 'day')})</span>` : ''}</span></div>
+    <div class="row gap wrap" style="margin-top:8px"><button class="btn sm" data-act="testDay" data-d="1">⏩ Next day</button>${testCfg.offset ? '<button class="btn sm" data-act="testDay" data-d="0">↩ Real date</button>' : ''}<button class="btn sm" data-act="testReset">♻️ Start over</button><button class="btn sm danger" data-act="testExit">✕ Leave test mode</button></div>
+    <div class="small muted" style="margin-top:8px">Playing as:</div>
+    <div class="chips"><button class="chip ${as === 'gm' ? 'on' : ''}" data-act="testAs" data-id="gm">👑 Game master</button>${activePeople().map(p => `<button class="chip ${as === p.id ? 'on' : ''}" style="--pc:${esc(p.color)}" data-act="testAs" data-id="${p.id}">${esc(p.emoji)} ${esc(p.name)}</button>`).join('')}</div></section>`;
 }
 function connectForm(c) {
   const fields = `<div class="grid2"><div><label class="f">GitHub user</label><input id="gh-owner" data-input="ghTarget" value="${esc(c.owner)}" placeholder="your-username" autocapitalize="off"></div>
@@ -1239,29 +1724,52 @@ function drawPreviewHTML() {
     <div class="row gap wrap" style="margin-top:14px"><button class="btn" data-act="drawBack">← Edit</button><button class="btn big lav" data-act="drawSpin">🔁 Spin again</button><button class="btn big pink" data-act="drawConfirm">✓ Confirm</button></div>`;
 }
 
-function addTaskModal(pid = '') {
-  openModal(`${sheetHead('＋ Add a task')}
-    <p class="small muted" style="margin-top:0">${esc(fmtDay(ui.date))}</p>
-    <label class="f">From the list</label>
-    <select id="at-tpl" data-change="atTpl"><option value="">Blank task (type it below)</option>${byRoom(lotteryTasks()).map(([c, l]) => `<optgroup label="${esc(roomLabel(c))}">${l.map(t => `<option value="${t.id}">${esc(t.name)} · ${t.pts}</option>`).join('')}</optgroup>`).join('')}</select>
-    <div class="row gap"><div class="grow"><label class="f">Task</label><input id="at-name" maxlength="60" placeholder="What needs doing?"></div><div style="width:84px"><label class="f">Points</label><input id="at-pts" type="number" min="1" max="${MAX_NORMAL}" value="2"></div></div>
-    <label class="f">Who?</label><select id="at-who"><option value="">🫧 Up for grabs</option>${activePeople().map(p => `<option value="${p.id}" ${p.id === pid ? 'selected' : ''}>${esc(p.emoji)} ${esc(p.name)} (${autoLoad(ui.date, p.id)}/${S.settings.cap} assigned)</option>`).join('')}</select>
-    <label class="f">Type</label><select id="at-kind"><option value="auto">Assigned (counts toward the ${S.settings.cap}-pt limit and the ${S.settings.goodPct}%)</option><option value="extra">Extra (volunteered, bonus points)</option></select>
-    <p class="small muted">Big weekly or monthly jobs go in ⭐ Special tasks instead.</p>
-    <button class="btn big pink" data-act="addTaskSave" style="width:100%;margin-top:10px">Add task</button>`);
+// ✋ The game master picks tasks for someone (or for Up for grabs) by hand.
+function assignModal(pid) {
+  ui.assign = { to: pid ?? activePeople()[0]?.id ?? '', kind: 'auto', sel: {}, custom: [] };
+  renderAssign();
+}
+function assignChosen() {
+  const a = ui.assign;
+  return [...lotteryTasks().filter(t => a.sel[t.id]).map(t => ({ name: t.name, pts: t.pts, cat: t.cat })), ...a.custom];
+}
+function assignSummary() {
+  const a = ui.assign, ch = assignChosen(), pts = sum(ch, c => c.pts), cap = S.settings.cap, p = a.to && person(a.to);
+  if (!ch.length) return 'Tick the tasks to give.';
+  if (!p) return `<b>${plural(ch.length, 'task')}</b> (${pts} pts) go to 🫧 Up for grabs`;
+  if (a.kind === 'extra') return `<b>${plural(ch.length, 'task')}</b> for ${esc(p.name)} as extras · ${pts} bonus pts`;
+  const now = autoLoad(ui.date, p.id), after = now + pts;
+  return `<b>${plural(ch.length, 'task')}</b> for ${esc(p.name)} · ${now} → <b>${after}/${cap}</b> pts assigned${after > cap ? ' ⚠️ over the daily limit (you can still do it)' : ''}`;
+}
+function renderAssign() {
+  const a = ui.assign, k = ui.date, cap = S.settings.cap, p = a.to && person(a.to);
+  openModal(`${sheetHead('✋ Assign tasks')}
+    <p class="small muted" style="margin-top:0">${esc(fmtDay(k))} · you choose who does what</p>
+    <label class="f">Give to</label>
+    <div class="chips wrap">${activePeople().map(q => `<button class="chip ${a.to === q.id ? 'on' : ''}" style="--pc:${esc(q.color)}" data-act="asTo" data-id="${q.id}">${esc(q.emoji)} ${esc(q.name)} <small>${autoLoad(k, q.id)}/${cap}</small></button>`).join('')}<button class="chip ${!a.to ? 'on' : ''}" data-act="asTo" data-id="">🫧 Up for grabs</button></div>
+    ${p ? `<div class="seg" style="margin-top:6px"><button class="${a.kind === 'auto' ? 'on' : ''}" data-act="asKind" data-v="auto">Assigned</button><button class="${a.kind === 'extra' ? 'on' : ''}" data-act="asKind" data-v="extra">Extra (bonus)</button></div>
+      <p class="small muted">${a.kind === 'auto' ? `Counts toward the ${cap}-pt daily limit and the ${S.settings.goodPct}% shop rule.` : 'Bonus tasks: they don\'t count toward the limit or the shop rule.'}</p>` : ''}
+    <label class="f">Tasks</label>
+    ${byRoom(lotteryTasks()).map(([cat, list]) => `<div class="sub">${esc(roomLabel(cat))}</div>${list.sort((x, y) => y.pts - x.pts).map(t => `<div class="pickrow"><input type="checkbox" id="as-${t.id}" data-change="asSel" data-id="${t.id}" ${a.sel[t.id] ? 'checked' : ''}><label for="as-${t.id}" class="grow">${esc(t.name)}</label><span class="pts">${t.pts}</span></div>`).join('')}`).join('')}
+    <div class="sub">One-off task</div>
+    ${a.custom.map(c => `<div class="pickrow"><span class="grow">${esc(c.name)}</span><span class="pts">${c.pts}</span><button class="icon sm" data-act="asDel" data-id="${c.id}" aria-label="Remove">✕</button></div>`).join('')}
+    <div class="row gap" style="margin-top:6px"><input id="as-name" placeholder="e.g. Clean the balcony" class="grow" maxlength="60"><input id="as-pts" type="number" min="1" max="${MAX_NORMAL}" value="2" style="width:72px" aria-label="Points"><button class="btn sm" data-act="asAdd">＋ Add</button></div>
+    <div class="drawsum"><div id="assum" class="small">${assignSummary()}</div><button class="btn big pink" data-act="assignGo" style="width:100%;margin-top:8px">✋ Assign</button></div>`, 'wide', true);
 }
 
-// What this task's owner can do under the swap rules.
-function exchangeBlock(t, k, p) {
+// What this task's owner can do: swap (free with a housemate) or let go (follows the wait rules).
+function exchangeBlock(t, k, p, player = false) {
   const args = `data-k="${k}" data-id="${t.id}"`, size = exchangeSize(t);
-  if (!size) return `<div class="note"><b>🫳 Let go</b><p class="small" style="margin:4px 0 8px">Extras can be let go anytime. It goes back to Up for grabs.</p>
-    <button class="btn sm" data-act="letGo" ${args}>🫳 Let go</button></div>`;
+  const swapAct = player ? 'pSwapPick' : 'swapPick', letAct = player ? 'pLetGo' : 'letGo';
+  if (!size) return `<div class="note"><b>🤝 Swap or let go</b><p class="small" style="margin:4px 0 8px">Extras can be swapped or let go anytime. Letting go puts it back in Up for grabs.</p>
+    <div class="row gap wrap"><button class="btn sm lav" data-act="${swapAct}" ${args}>🔄 Swap…</button><button class="btn sm" data-act="${letAct}" ${args}>🫳 Let go</button></div></div>`;
   const st = S.settings, r = exchangeReady(p, size, k), passes = swapPasses(p.id).length, can = r.ok || passes;
   const range = size === 'big' ? `${st.bigFrom}+ pts` : `1–${st.bigFrom - 1} pts`;
-  const status = r.ok ? '✓ Ready now.' : `Next one on ${fmtShort(r.next)}.` + (passes ? ` Or use a 🎟️ swap pass (${esc(p.name)} has ${passes}).` : '');
+  const status = r.ok ? '✓ Ready now.' : `Next one on ${fmtShort(r.next)}.` + (passes ? ` Or use a 🎟️ swap pass (${passes}).` : '');
   return `<div class="note"><b>🤝 Swap or let go</b>
-    <p class="small" style="margin:4px 0 8px">${size === 'big' ? 'Big' : 'Small'} task (${range}): ${esc(p.name)} can swap or let go of one every ${plural(exchangeDays(size), 'day')}. <b>${esc(status)}</b></p>
-    <div class="row gap wrap"><button class="btn sm lav" data-act="swapPick" ${args} ${can ? '' : 'disabled'}>🔄 Swap with…</button><button class="btn sm" data-act="letGo" ${args} ${can ? '' : 'disabled'}>🫳 Let go</button>${!r.ok && passes ? '<span class="small muted">uses a pass</span>' : ''}</div></div>`;
+    <p class="small" style="margin:4px 0">Swapping with a housemate is always free${player ? ' (they say yes or no)' : ''}. So is taking a task from Up for grabs worth ${t.pts}+ pts.</p>
+    <p class="small" style="margin:0 0 8px">Letting go (or taking a smaller task): ${size} tasks (${range}) once every ${plural(exchangeDays(size), 'day')}. <b>${esc(status)}</b></p>
+    <div class="row gap wrap"><button class="btn sm lav" data-act="${swapAct}" ${args}>🔄 Swap…</button><button class="btn sm" data-act="${letAct}" ${args} ${can ? '' : 'disabled'}>🫳 Let go</button>${!r.ok && passes ? '<span class="small muted">uses a pass</span>' : ''}</div></div>`;
 }
 function taskMenu(k, id) {
   const t = findTask(k, id); if (!t) return;
@@ -1269,7 +1777,7 @@ function taskMenu(k, id) {
   const kl = daily ? '🔁 Every day' : { auto: 'Assigned', extra: 'Extra', special: '⭐ Special', open: 'Up for grabs' }[t.kind];
   const canExchange = owner && t.status === 'todo' && !daily;
   openModal(`${sheetHead(esc(t.name))}
-    <p class="small muted" style="margin-top:0">${kl} · ${owner ? esc(owner.name) : 'nobody yet'} · ${esc(fmtShort(k))}</p>
+    <p class="small muted" style="margin-top:0">${kl} · ${owner ? esc(owner.name) : 'nobody yet'} · ${esc(fmtShort(k))}${t.review === 'pending' ? ' · ⏳ waiting for your check' : ''}</p>
     ${canExchange ? exchangeBlock(t, k, owner) : ''}
     <label class="f">Points for this task today</label>
     <div class="row gap"><span class="stepper"><button class="icon" data-act="dayTaskPts" data-k="${k}" data-id="${t.id}" data-d="-1" ${t.pts <= 1 ? 'disabled' : ''} aria-label="Fewer points">−</button><span class="pts" style="font-size:1.1rem">${t.pts}</span><button class="icon" data-act="dayTaskPts" data-k="${k}" data-id="${t.id}" data-d="1" ${t.pts >= MAX_NORMAL && t.kind !== 'special' ? 'disabled' : ''} aria-label="More points">+</button></span><span class="small muted">To change it for good, use ⚙️ Setup → Tasks.</span></div>
@@ -1281,21 +1789,37 @@ function taskMenu(k, id) {
       ${t.who && !daily ? `<button class="btn" data-act="excuseTask" data-k="${k}" data-id="${t.id}">${t.status === 'excused' ? '↩ Un-excuse' : '🙅 Excuse (doesn\'t count)'}</button>` : ''}
       <button class="btn danger" data-act="delTask" data-k="${k}" data-id="${t.id}">Delete</button></div>`);
 }
-function swapModal(k, id) {
+// A housemate's own ⋯ menu on their phone.
+function playerTaskMenu(k, id) {
+  const t = findTask(k, id), p = person(me()); if (!t || !p || t.who !== p.id || t.status !== 'todo') return;
+  const kl = { auto: 'Assigned', extra: 'Extra' }[t.kind] || '';
+  openModal(`${sheetHead(esc(t.name))}<p class="small muted" style="margin-top:0">${kl} · ${t.pts} pts · ${esc(fmtShort(k))}</p>${exchangeBlock(t, k, p, true)}`);
+}
+// Swap a task: with a housemate (free; on a phone it's a request they answer) or from Up for grabs.
+function swapModal(k, id, player = false) {
   const t = findTask(k, id), p = t && person(t.who); if (!p) return;
-  const day = S.days[k], cap = S.settings.cap, myLoad = autoLoad(k, p.id);
+  const day = S.days[k], cap = S.settings.cap, myLoad = autoLoad(k, p.id), args = `data-k="${k}" data-id="${t.id}"`;
+  const asked = new Set(S.requests.filter(r => r.status === 'open' && r.give === t.id).map(r => r.take));
   const row = (x, o) => {
-    const mine = myLoad - t.pts + x.pts, theirs = o ? autoLoad(k, o.id) - x.pts + t.pts : null;
+    const mine = myLoad - (t.kind === 'auto' ? t.pts : 0) + (t.kind === 'auto' ? x.pts : 0);
+    const theirs = o && x.kind === 'auto' ? autoLoad(k, o.id) - x.pts + (t.kind === 'auto' ? t.pts : 0) : null;
     const fmt = (n, who) => `${esc(who)} → ${n}/${cap}${n > cap ? ' ⚠️' : ''}`;
-    return `<div class="lrow"><span class="grow small"><b>${esc(x.name)}</b><br><span class="muted">${fmt(mine, p.name)}${o ? ' · ' + fmt(theirs, o.name) : ''}</span></span><span class="pts">${x.pts}</span><button class="btn sm lav" data-act="swapGo" data-k="${k}" data-id="${t.id}" data-with="${x.id}">Swap</button></div>`;
+    const costs = !o && tradeCosts(t, x), turn = costs ? exchangeReady(p, exchangeSize(t), k) : null;
+    const blocked = costs && !turn.ok && !swapPasses(p.id).length;
+    const tag = o ? '' : costs ? (blocked ? ` · next turn ${esc(fmtShort(turn.next))}` : ' · uses a turn') : ' · free';
+    const btn = o && player
+      ? (asked.has(x.id) ? '<span class="small muted">asked ✓</span>' : `<button class="btn sm lav" data-act="pSwapAsk" ${args} data-with="${x.id}">Ask</button>`)
+      : `<button class="btn sm lav" data-act="${player ? 'pTrade' : 'swapGo'}" ${args} data-with="${x.id}" ${blocked ? 'disabled' : ''}>${o ? 'Swap' : 'Take'}</button>`;
+    return `<div class="lrow"><span class="grow small"><b>${esc(x.name)}</b><br><span class="muted">${t.kind === 'auto' ? fmt(mine, p.name) : ''}${theirs !== null ? ' · ' + fmt(theirs, o.name) : ''}${tag}</span></span><span class="pts">${x.pts}</span>${btn}</div>`;
   };
   const people = activePeople().filter(o => o.id !== p.id).map(o => {
-    const list = day.tasks.filter(x => x.who === o.id && x.kind === 'auto' && x.status === 'todo');
+    const list = day.tasks.filter(x => x.who === o.id && x.src !== 'daily' && x.kind !== 'special' && x.status === 'todo');
     return list.length ? `<div class="sub">${esc(o.emoji)} ${esc(o.name)}</div>${list.map(x => row(x, o)).join('')}` : '';
   }).join('');
   const pool = day.tasks.filter(x => !x.who && x.kind === 'open' && x.src !== 'daily' && x.status === 'todo');
   openModal(`${sheetHead('🔄 Swap “' + esc(t.name) + '”')}
-    <p class="small muted" style="margin-top:0">${esc(p.name)} gives away this ${t.pts}-pt task and takes one of these instead. Only swap with someone who agrees 🤝</p>
+    <p class="small muted" style="margin-top:0">${player ? `Ask a housemate (free, they say yes or no on their phone), or take something from Up for grabs (free if it's worth ${t.pts}+ pts).`
+      : `${esc(p.name)} gives away this ${t.pts}-pt task and takes one of these. Swapping with a housemate is free: only do it if they agree 🤝`}</p>
     ${people}${pool.length ? `<div class="sub">🫧 From Up for grabs</div>${pool.map(x => row(x, null)).join('')}` : ''}
     ${people || pool.length ? '' : '<p class="muted">There\'s nothing to swap with on this day.</p>'}`);
 }
@@ -1327,6 +1851,39 @@ function spawnModal() {
     <div class="sub">Or a one-off</div>
     <div class="row gap"><input id="sp-name" class="grow" maxlength="60" placeholder="e.g. Clean the balcony"><input id="sp-pts" type="number" min="${SPECIAL_MIN}" max="${SPECIAL_MAX}" value="${SPECIAL_MIN}" style="width:72px" aria-label="Points"></div>
     <button class="btn big pink" data-act="spawnCustom" style="width:100%;margin-top:10px">Put up one-off special</button>`, '', true);
+}
+
+// 🔗 Each housemate's own link: it carries the repo and a key, so their phone can send what they tick.
+function inviteLink(p) {
+  const c = cloudCfg(), url = pagesUrl(); if (!url || !c.token || !p) return '';
+  const j = { o: c.owner, r: c.repo, t: cloud.inviteToken || c.token, p: p.id, n: p.name };
+  if (c.branch !== DATA_BRANCH) j.b = c.branch;
+  return url + '#join=' + b64urlEnc(JSON.stringify(j));
+}
+function inviteModal(pid) {
+  const p = person(pid); if (!p) return;
+  if (getMode() === 'test') return openModal(`${sheetHead('🔗 ' + esc(p.name) + '\'s own link')}<p>Links are off in 🧪 test mode. To see what ${esc(p.name)} would see, tap their name in the test bar at the top.</p>`);
+  const link = inviteLink(p);
+  if (!link) return openModal(`${sheetHead('🔗 ' + esc(p.name) + '\'s own link')}<p>First connect this device to GitHub in ⚙️ Setup → ☁️ Sharing with housemates. Then each housemate can get their own link.</p>`);
+  const c = cloudCfg();
+  openModal(`${sheetHead('🔗 ' + esc(p.name) + '\'s own link')}
+    <p class="small" style="margin-top:0">Opening this on ${esc(p.name)}'s phone makes it theirs: they can tick off their tasks (with a little sparkle ✨), grab extras, swap and shop. What they tick lands in your 📥 To review.</p>
+    <input id="inv-link" readonly value="${esc(link)}" aria-label="Link">
+    <div class="row gap wrap" style="margin-top:8px"><button class="btn pink" data-act="copyInvite">📋 Copy link</button>${navigator.share ? `<button class="btn" data-act="shareInvite" data-id="${p.id}">📤 Share…</button>` : ''}</div>
+    <div class="note" style="margin-top:12px">🔐 <b>Send it only to ${esc(p.name)}</b>, in a private message (not a group chat). The link holds a key that can change the game file on GitHub. If a link ends up somewhere it shouldn't, delete that key on GitHub and make a new one.</div>
+    <details style="margin-top:10px"><summary class="small">Use a separate key for housemates (recommended)</summary>
+      <p class="small">Make a second key exactly like yours (same steps, same repo). Links then carry that one instead of yours, so you can cancel housemates' links without touching your own key. Links you already sent keep the key they had.</p>
+      <a class="btn sm sky" href="${esc(tokenUrl(c.owner, c.repo, 'Tidy Wish housemates'))}" target="_blank" rel="noopener">🔑 Make a housemates' key</a>
+      <div class="row gap" style="margin-top:8px"><input id="inv-token" type="password" placeholder="${cloud.inviteToken ? 'Housemates\' key is set ✓' : 'github_pat_…'}" class="grow" autocomplete="off" autocapitalize="off" spellcheck="false"><button class="btn sm" data-act="saveInviteKey" data-id="${p.id}">Save</button></div>
+      ${cloud.inviteToken ? `<button class="link small" data-act="clearInviteKey" data-id="${p.id}" style="margin-top:8px">Put my own key in links again</button>` : ''}</details>`);
+}
+// The game master opened a housemate's link on their own device.
+function joinPrompt(j) {
+  ui.join = j; const n = esc(j.n || 'a housemate');
+  openModal(`${sheetHead('This is the game master\'s device')}<p>You opened ${n}'s own link here. Send it to ${n} so they can open it on their phone.</p>
+    <p class="small muted">Want to see what they see? Use 🧪 Test mode in ⚙️ Setup and play as ${n}.</p>
+    <button class="btn big pink" data-act="closeModal" style="width:100%">OK, I'm still the game master</button>
+    <details style="margin-top:12px"><summary class="small">Make this device ${n}'s instead</summary><p class="small">This removes your key from this device (you can connect again later).</p><button class="btn danger" data-act="joinSwitch">Make it ${n}'s</button></details>`);
 }
 
 function addPeopleModal() {
@@ -1383,7 +1940,7 @@ function rewardModal(id) {
   openModal(`${sheetHead(r.id ? 'Edit reward' : 'New reward')}
     <label class="f">Type</label><select id="rw-k" data-change="rwKind">${opts(KINDS, r.kind)}</select>
     <div id="rw-time" ${r.kind === 'time' ? '' : 'hidden'}><label class="f">How many minutes?</label>
-      <div class="row gap"><input id="rw-m" type="number" min="5" step="5" value="${r.mins || 30}" data-input="rwMins" style="width:110px"><span class="small muted">The name and price fill in for you (1 pt per 5 minutes). Change them if you like.</span></div></div>
+      <div class="row gap"><input id="rw-m" type="number" min="5" step="5" value="${r.mins || 30}" data-input="rwMins" style="width:110px"><span class="small muted">The name and price fill in for you (3 pts per 10 minutes). Change them if you like.</span></div></div>
     <div class="row gap"><div style="width:80px"><label class="f">Emoji</label><input id="rw-e" value="${esc(r.emoji)}" maxlength="4"></div><div class="grow"><label class="f">Reward</label><input id="rw-n" value="${esc(r.name)}" maxlength="80" placeholder="e.g. Pick the weekend activity"></div></div>
     <div class="grid2">
       <div><label class="f">Price (points)</label><input id="rw-c" type="number" min="1" value="${r.cost}" data-input="rwTouch"></div>
@@ -1426,13 +1983,31 @@ function celebrate(item, p) {
 }
 function closeFx() { const fx = $('#fx'); fx.classList.remove('open'); fx.innerHTML = ''; }
 
+// ✨ A little "+3" that floats up from where you tapped, and a cheer when someone finishes their list.
+let lastXY = null;
+document.addEventListener('pointerdown', e => { lastXY = { x: e.clientX, y: e.clientY }; }, true);
+function cheer(n, icon = '✨') {
+  const el = document.createElement('div'), { x, y } = lastXY || { x: innerWidth / 2, y: innerHeight / 2 };
+  el.className = 'cheer'; el.style.left = x + 'px'; el.style.top = y + 'px';
+  el.innerHTML = `<b>${n ? '+' + n : icon}</b>` + Array.from({ length: 8 }, (_, i) => `<i style="--a:${i * 45}deg">${['✦', '✧', '💖', '✨'][i % 4]}</i>`).join('');
+  document.body.appendChild(el); setTimeout(() => el.remove(), 1100);
+}
+function afterDone(t, k) {
+  if (!t) return; cheer(t.pts);
+  const p = person(t.who); if (!p || t.kind !== 'auto') return;
+  const di = dayInfo(p.id, k); if (di && !di.free && di.done === di.total) setTimeout(() => toast(`💯 Perfect day, ${p.name}! Every task done ✨`), 450);
+}
+
 /* ---------- actions ---------- */
-const ADMIN = new Set(['openDraw', 'openAddTask', 'openAddTaskFor', 'toggleTask', 'claimTask', 'claimFor', 'taskMenu', 'moveTask', 'excuseTask', 'delTask', 'dayTaskPts', 'personDayMenu', 'toggleFree',
+const ADMIN = new Set(['openDraw', 'openAssign', 'openAssignFor', 'asTo', 'asKind', 'asAdd', 'asDel', 'assignGo', 'toggleTask', 'claimTask', 'claimFor', 'taskMenu', 'moveTask', 'excuseTask', 'delTask', 'dayTaskPts', 'personDayMenu', 'toggleFree',
   'toggleSpecial', 'claimSpecial', 'claimSpecialFor', 'specialMenu', 'despawnSpecial', 'spawnSpecial', 'spawnSpecialGo', 'spawnCustom',
-  'buy', 'buyGo', 'useItem', 'useFreeDay', 'refundItem', 'addPerson', 'quickAdd', 'addPeopleSave', 'removePerson', 'undoRemove', 'deletePerson', 'deletePersonGo', 'editPerson', 'savePerson', 'restorePerson',
+  'refundItem', 'addPerson', 'quickAdd', 'addPeopleSave', 'removePerson', 'undoRemove', 'deletePerson', 'deletePersonGo', 'editPerson', 'savePerson', 'restorePerson',
   'adjustPerson', 'saveAdjust', 'badgePerson', 'saveBadge', 'delBadge', 'editTpl', 'saveTpl', 'delTpl', 'tplPts', 'editReward', 'saveReward', 'delReward', 'restockAll', 'saveRules',
-  'exportData', 'importData', 'resetAll', 'resetConfirm', 'restoreGo', 'setPin', 'clearPin', 'addTaskSave', 'drawSpin', 'drawConfirm',
-  'letGo', 'swapPick', 'swapGo', 'undoExchange', 'dailyDone', 'dailyDoneFor', 'drawCat', 'drawClear', 'undoTpl', 'spawnPer']);
+  'exportData', 'importData', 'resetAll', 'resetConfirm', 'restoreGo', 'setPin', 'clearPin', 'drawSpin', 'drawConfirm',
+  'letGo', 'swapPick', 'swapGo', 'undoExchange', 'dailyDone', 'dailyDoneFor', 'drawCat', 'drawClear', 'undoTpl', 'spawnPer',
+  'rvOk', 'rvReopen', 'rvAll', 'invite', 'copyInvite', 'shareInvite', 'saveInviteKey', 'clearInviteKey']);
+// Things a housemate does on their own phone (or in test mode, playing as them).
+const PLAYER = new Set(['pTick', 'pDaily', 'pClaim', 'pTaskMenu', 'pLetGo', 'pSwapPick', 'pSwapAsk', 'pTrade', 'pSpClaim', 'pSpTick', 'pSpMenu', 'pSpLetGo']);
 
 const A = {
   tab: d => { ui.tab = d.tab; closeModal(); render(); window.scrollTo(0, 0); },
@@ -1492,7 +2067,8 @@ const A = {
     S.items = S.items.filter(i => i.pid !== pid);
     S.log = S.log.filter(l => l.pid !== pid);
     S.specials = S.specials.filter(s => s.who !== pid || s.status !== 'done').map(s => (s.who === pid ? { ...s, who: null } : s));
-    for (const day of Object.values(S.days)) { day.tasks = day.tasks.filter(t => t.who !== pid); if (day.free) delete day.free[pid]; }
+    for (const day of Object.values(S.days)) { day.tasks = day.tasks.filter(t => t.who !== pid); if (day.free) delete day.free[pid]; if (day.ch) delete day.ch[pid]; }
+    S.requests = S.requests.filter(r => r.from !== pid && r.to !== pid);
     closeModal(); save(); toast(`${name} deleted`);
   },
   adjustPerson: d => adjustModal(d.id),
@@ -1518,7 +2094,7 @@ const A = {
     const name = val('dc-name').trim(), pts = clamp(int(val('dc-pts'), 1), 1, MAX_NORMAL);
     if (!name) return toast('Type the task first');
     ui.draw.custom.push({ id: uid(), name, pts, cat: 'One-off' });
-    if ($('#dc-save').checked) S.tasks.push({ id: uid(), name, pts, cat: 'Custom' });
+    if ($('#dc-save').checked) S.tasks.push({ id: uid(), name, pts, cat: 'Custom', mode: 'draw' });
     renderDraw();
   },
   drawDelCustom: d => { ui.draw.custom = ui.draw.custom.filter(c => c.id !== d.id); renderDraw(); },
@@ -1542,28 +2118,35 @@ const A = {
     log(null, `${plural(pv.length, 'task')} drawn for ${fmtShort(ui.date)}`, '🎱');
     ui.draw = null; closeModal(); save(); toast('Tasks assigned! ✨');
   },
-  openAddTask: () => addTaskModal(),
-  openAddTaskFor: d => addTaskModal(d.id),
-  addTaskSave: () => {
-    const name = val('at-name').trim(), pts = clamp(int(val('at-pts'), 1), 1, MAX_NORMAL), who = val('at-who'), kind = val('at-kind');
-    if (!name) return toast('What\'s the task?');
-    const tpl = S.tasks.find(t => t.id === val('at-tpl'));
-    const t = mkTask({ name, pts, cat: tpl?.cat || 'One-off', who });
-    if (who && kind === 'extra') t.kind = 'extra';
-    else if (who && autoLoad(ui.date, who) + pts > S.settings.cap) { t.kind = 'extra'; toast(`That would go over ${person(who).name}'s ${S.settings.cap}-pt limit, so it's an extra`); }
-    getDay(ui.date).tasks.push(t); closeModal(); save();
+  openAssign: () => assignModal(),
+  openAssignFor: d => assignModal(d.id),
+  asTo: d => { ui.assign.to = d.id; renderAssign(); },
+  asKind: d => { ui.assign.kind = d.v; renderAssign(); },
+  asAdd: () => {
+    const name = val('as-name').trim(), pts = clamp(int(val('as-pts'), 2), 1, MAX_NORMAL);
+    if (!name) return toast('Type the task first');
+    ui.assign.custom.push({ id: uid(), name, pts, cat: 'One-off' }); renderAssign();
+  },
+  asDel: d => { ui.assign.custom = ui.assign.custom.filter(c => c.id !== d.id); renderAssign(); },
+  assignGo: () => {
+    const a = ui.assign, ch = assignChosen(); if (!ch.length) return toast('Pick at least one task');
+    const p = a.to && person(a.to), day = getDay(ui.date);
+    ch.forEach(c => { const t = mkTask({ ...c, who: p ? p.id : null }); if (p && a.kind === 'extra') t.kind = 'extra'; day.tasks.push(t); });
+    log(p ? p.id : null, p ? `got ${plural(ch.length, 'task')} from the game master${a.kind === 'extra' ? ' as extras' : ''}` : `${plural(ch.length, 'task')} put up for grabs`, '✋');
+    ui.assign = null; closeModal(); save(); toast(p ? `Assigned to ${p.name} ✋` : 'Up for grabs 🫧');
   },
   toggleTask: d => {
     const t = findTask(d.k, d.id); if (!t) return;
     if (t.status === 'excused') t.status = 'todo';
     else if (t.src === 'daily' && t.status === 'done') { setDone(t, false); t.who = null; t.kind = 'open'; } // back to "Every day"
-    else setDone(t, t.status !== 'done');
+    else if (t.status === 'done') setDone(t, false);
+    else { setDone(t, true); afterDone(t, d.k); }
     save();
   },
   dailyDone: d => dailyDoneModal(d.k, d.id),
   dailyDoneFor: d => {
     const t = findTask(d.k, d.id); if (!t) return;
-    t.who = d.p; t.kind = 'extra'; setDone(t, true); closeModal(); save();
+    t.who = d.p; t.kind = 'extra'; setDone(t, true); closeModal(); save(); afterDone(t, d.k);
   },
   letGo: d => {
     const t = findTask(d.k, d.id), p = t && person(t.who); if (!p || t.status !== 'todo') return;
@@ -1577,12 +2160,12 @@ const A = {
   swapGo: d => {
     const t = findTask(d.k, d.id), x = findTask(d.k, d.with), p = t && person(t.who);
     if (!p || !x || t.status !== 'todo' || x.status !== 'todo') return;
-    const undo = spendExchange(p, t, d.k); if (!undo) return toast(`${p.name} has to wait to swap another task like this`);
     const o = x.who && person(x.who);
+    const undo = { pid: p.id, swaps: { ...(p.swaps || {}) }, passId: null, counts: Object.fromEntries([p, o].filter(Boolean).map(q => [q.id, q.swapCount || 0])) };
+    if (!o && tradeCosts(t, x)) { const u = spendExchange(p, t, d.k); if (!u) return toast(`${p.name} has to wait to swap for a smaller task`); undo.passId = u.passId; }
     const text = o ? `swapped “${t.name}” with ${o.name}'s “${x.name}”` : `swapped “${t.name}” for “${x.name}” from Up for grabs`;
     ui.lastExchange = { ...undo, k: d.k, tasks: [{ ...t }, { ...x }], text };
-    t.who = x.who || null; t.kind = o ? 'auto' : 'open';
-    x.who = p.id; x.kind = 'auto';
+    swapTasks(t, x); bumpSwaps(p.id, ...(o ? [o.id] : []));
     log(p.id, text, '🔄'); closeModal(); save();
     toast(`Swapped 🔄${undo.passId ? ' (used a swap pass)' : ''}`, { label: 'Undo', act: 'undoExchange' });
   },
@@ -1590,6 +2173,7 @@ const A = {
     const u = ui.lastExchange, p = u && person(u.pid); if (!p) return;
     for (const old of u.tasks) { const t = findTask(u.k, old.id); if (t) Object.assign(t, { who: old.who, kind: old.kind, status: old.status }); }
     p.swaps = u.swaps;
+    for (const [id, n] of Object.entries(u.counts || {})) { const q = person(id); if (q) q.swapCount = n; }
     const pass = u.passId && S.items.find(i => i.id === u.passId); if (pass) { pass.status = 'active'; delete pass.usedAt; }
     const i = S.log.findIndex(l => l.pid === p.id && l.text === u.text); if (i > -1) S.log.splice(i, 1);
     ui.lastExchange = null; save(); toast('Undone');
@@ -1644,7 +2228,7 @@ const A = {
   personDayMenu: d => {
     const p = person(d.id), free = !!S.days[ui.date]?.free?.[p.id];
     openModal(`${sheetHead(esc(p.emoji + ' ' + p.name))}<p class="small muted" style="margin-top:0">${esc(fmtDay(ui.date))}</p>
-      <div class="row gap wrap"><button class="btn sky" data-act="openAddTaskFor" data-id="${p.id}">＋ Add a task for ${esc(p.name)}</button>
+      <div class="row gap wrap"><button class="btn sky" data-act="openAssignFor" data-id="${p.id}">✋ Assign tasks to ${esc(p.name)}</button>
       <button class="btn ${free ? '' : 'sage'}" data-act="toggleFree" data-id="${p.id}">${free ? 'Cancel free day' : '🌴 Make it a free day'}</button></div>
       <p class="small muted">A free day counts as a good day. Their unfinished assigned tasks go to “up for grabs”.</p>
       <div class="row gap wrap" style="margin-top:14px;padding-top:12px;border-top:1px dashed var(--line)"><button class="btn" data-act="editPerson" data-id="${p.id}">✏️ Edit name, icon, colour</button><button class="btn danger" data-act="removePerson" data-id="${p.id}">👋 Remove ${esc(p.name)}</button></div>`);
@@ -1661,7 +2245,7 @@ const A = {
   },
 
   /* ⭐ specials */
-  toggleSpecial: d => { const s = findSpecial(d.id); if (!s) return; setSpecialDone(s, s.status !== 'done'); save(); },
+  toggleSpecial: d => { const s = findSpecial(d.id); if (!s) return; const was = s.status; setSpecialDone(s, was !== 'done'); save(); if (was !== 'done') cheer(s.pts); },
   claimSpecial: d => {
     const s = findSpecial(d.id); if (!s) return;
     openModal(`${sheetHead('Who\'s taking it on?')}<p class="small muted" style="margin-top:0">⭐ ${esc(s.name)} · ${s.pts} pts · doesn't count toward the daily limit</p>
@@ -1692,36 +2276,34 @@ const A = {
     closeModal(); save(); toast('⭐ Special task is up for grabs');
   },
 
-  /* shop */
+  /* shop: the game master buys for anyone, a housemate's phone buys for them */
   buy: d => {
     const r = S.rewards.find(x => x.id === d.id), p = curPerson(); if (!r || !p) return;
-    if (!gateInfo(p.id).ok) return toast('The shop is still locked 🔒');
+    if (!canAct(p.id)) return toast('👀 View only');
+    if (!gateInfo(p.id).ok) return toast(`${p.name}'s shop is closed today 🔒`);
     if (stockLeft(r) <= 0) return toast('Sold out');
     if (p.points < r.cost) return toast(`${p.name} needs ${r.cost - p.points} more pts`);
     buyModal(r, p);
   },
   buyGo: d => {
-    const r = S.rewards.find(x => x.id === d.id), p = curPerson(); if (!r || !p) return;
-    if (!gateInfo(p.id).ok || stockLeft(r) <= 0 || p.points < r.cost) return closeModal();
-    p.points -= r.cost; consume(r);
-    const item = grantItem(p, r);
-    log(p.id, `bought “${r.name}” for ${r.cost} pts`, '🛍️');
-    closeModal(); save(); celebrate(item, p);
+    const r = S.rewards.find(x => x.id === d.id), p = curPerson(); if (!r || !p || !canAct(p.id)) return closeModal();
+    if (isAdmin()) { const res = buyReward(p, r); closeModal(); if (!res.ok) return toast(res.why); save(); celebrate(res.item, p); return; }
+    const ev = dispatch('buy', { rid: r.id, k: todayKey() }); closeModal();
+    const item = ev && S.items.find(i => i.id === 'i' + ev.id); if (item) celebrate(item, p);
   },
   useItem: d => {
-    const i = S.items.find(x => x.id === d.id); if (!i) return;
+    const i = S.items.find(x => x.id === d.id); if (!i || !canAct(i.pid)) return;
     if (i.kind === 'freeday') {
       const t = todayKey(), end = weekEndKey(t); const days = []; for (let k = t; k <= end; k = addDays(k, 1)) days.push(k);
       openModal(`${sheetHead('🌴 Pick the free day')}<p class="small muted" style="margin-top:0">This week only.</p><div class="chips wrap">${days.map(k => `<button class="chip" data-act="useFreeDay" data-id="${i.id}" data-k="${k}">${esc(fmtShort(k))}</button>`).join('')}</div>`);
       return;
     }
-    i.status = 'used'; i.usedAt = Date.now(); log(i.pid, `used “${i.name}”`, i.emoji); save(); toast('Enjoy! 💕');
+    if (isAdmin()) { useReward(i); save(); toast('Enjoy! 💕'); } else if (dispatch('use', { iid: i.id })) toast('Enjoy! 💕');
   },
   useFreeDay: d => {
-    const i = S.items.find(x => x.id === d.id); if (!i) return;
-    const day = getDay(d.k); day.free ||= {}; day.free[i.pid] = true;
-    day.tasks.forEach(t => { if (t.who === i.pid && t.kind === 'auto' && t.status !== 'done') { t.who = null; t.kind = 'open'; t.status = 'todo'; } });
-    i.status = 'used'; i.usedAt = Date.now(); log(i.pid, `used their free day on ${fmtShort(d.k)}`, '🌴'); closeModal(); save();
+    const i = S.items.find(x => x.id === d.id); if (!i || !canAct(i.pid)) return;
+    closeModal();
+    if (isAdmin()) { useReward(i, d.k); save(); } else dispatch('use', { iid: i.id, day: d.k });
   },
   refundItem: d => {
     const i = S.items.find(x => x.id === d.id); if (!i || i.status !== 'active') return;
@@ -1780,9 +2362,9 @@ const A = {
     const st = S.settings;
     st.cap = Math.max(1, int(val('s-cap'), 8));
     st.swapSmallDays = Math.max(0, int(val('s-sws'), 2)); st.swapBigDays = Math.max(0, int(val('s-swb'), 4)); st.bigFrom = clamp(int(val('s-big'), 4), 1, MAX_NORMAL);
-    st.goodPct = clamp(int(val('s-gpct'), 80), 0, 100); st.goodDays = Math.max(0, int(val('s-gdays'), 2)); st.goodWindow = Math.max(1, int(val('s-gwin'), 7));
+    st.goodPct = clamp(int(val('s-gpct'), 80), 0, 100); st.lockDays = Math.max(0, int(val('s-lock'), 1));
     st.weekStart = int(val('s-wk'), 1);
-    st.rareAt = Math.max(1, int(val('s-rare'), 25)); st.violetAt = Math.max(st.rareAt + 1, int(val('s-violet'), 100));
+    st.rareAt = Math.max(1, int(val('s-rare'), 30)); st.violetAt = Math.max(st.rareAt + 1, int(val('s-violet'), 150));
     ui.setupOpen.rules = true; save(); toast('Rules saved');
   },
   exportData: () => {
@@ -1792,8 +2374,10 @@ const A = {
   },
   importData: () => $('#importFile').click(),
   restoreGo: () => { S = migrate(ui.remote); ui.remote = null; ui.person = null; closeModal(); save(); toast('Backup restored'); },
-  resetAll: () => openModal(`${sheetHead('Reset everything?')}<p>This wipes housemates, tasks, rewards and history${getMode() === 'cloud' ? ', here <b>and online</b>' : ''}. Download a backup first if you might want it back.</p><button class="btn big danger" data-act="resetConfirm" style="width:100%">Yes, start over</button>`),
-  resetConfirm: () => { S = defaultState(); ui.person = null; closeModal(); ensureRecurring(); save(); toast('Fresh start ✨'); },
+  resetAll: () => openModal(`${sheetHead('💣 Delete everything?')}<p>${getMode() === 'test' ? 'This wipes the <b>test game</b> only. The real game is safe.' : `This deletes housemates, points, tasks, rewards and history${getMode() === 'cloud' ? ', here <b>and online</b>' : ''}, and starts fresh with the starter lists. Download a backup first if you might want it back.`}</p>
+    ${getMode() === 'test' ? '' : '<button class="btn" data-act="exportData" style="width:100%;margin-bottom:10px">⬇️ Download a backup first</button>'}
+    <button class="btn big danger" data-act="resetConfirm" style="width:100%">💣 Yes, delete everything</button>`),
+  resetConfirm: () => { S = defaultState(); ui.person = null; ui.date = todayKey(); if (getMode() === 'cloud') wipeInbox = true; closeModal(); ensureRecurring(); save(); toast('Fresh start ✨'); },
   setPin: () => { const pin = val('pin').trim(); if (pin.length < 3) return toast('Use at least 3 digits'); store.setItem(LS_PIN, pin); session.setItem(SS_UNLOCK, '1'); render(); toast('PIN set. Tap 🔓 at the top to lock.'); },
   clearPin: () => { store.removeItem(LS_PIN); render(); toast('PIN removed'); },
   lock: () => { session.setItem(SS_UNLOCK, '0'); closeModal(); render(); toast('Locked 🔒'); },
@@ -1843,14 +2427,120 @@ const A = {
   },
   useRemote: () => { S = migrate(ui.remote); ui.remote = null; writeLocal(); sync.syncedAt = S.updatedAt; sync.status = 'ok'; closeModal(); if (ensureRecurring()) save(); else render(); toast('Loaded the online game'); },
   keepLocal: () => { ui.remote = null; S.updatedAt = Date.now(); writeLocal(); sync.syncedAt = 0; closeModal(); schedulePush(50); render(); },
-  syncNow: () => { if (getMode() === 'cloud') { if (sync.status === 'error' || sync.status === 'offline') schedulePush(50); else cloudPull(); } },
+  syncNow: () => { if (getMode() === 'player') return playerSync(true); if (getMode() === 'cloud') { if (sync.status === 'error' || sync.status === 'offline') schedulePush(50); else cloudPull(); } },
   disconnect: () => { cloud = { owner: cloud.owner, repo: cloud.repo }; store.setItem(LS_CLOUD, JSON.stringify(cloud)); sync.status = 'idle'; render(); toast('This device is no longer syncing'); },
   copyLink: () => { navigator.clipboard?.writeText(pagesUrl()).then(() => toast('Link copied'), () => toast(pagesUrl())); },
+
+  /* 📥 checking what housemates ticked on their phones */
+  rvOk: d => { const t = d.sp ? findSpecial(d.id) : findTask(d.k, d.id); if (t) delete t.review; save(); },
+  rvAll: () => { pendingReviews().forEach(({ t }) => { delete t.review; }); save(); toast('All checked ✓'); },
+  rvReopen: d => {
+    if (d.sp) { const s = findSpecial(d.id); if (!s || s.status !== 'done') return; setSpecialDone(s, false, { text: `“${s.name}” was reopened by the game master (−${s.pts} pts)` }); }
+    else {
+      const t = findTask(d.k, d.id); if (!t || t.status !== 'done') return;
+      setDone(t, false, { text: `“${t.name}” was reopened by the game master (−${t.pts} pts)` });
+      if (t.src === 'daily') { t.who = null; t.kind = 'open'; }
+    }
+    save(); toast('Reopened ↩ It\'s back on their list');
+  },
+
+  /* 🤝 swap requests: answered by the person asked (or the game master for them) */
+  reqAnswer: d => {
+    const r = S.requests.find(x => x.id === d.rid); if (!r) return;
+    if (isAdmin()) {
+      if (d.v === 'yes') { const res = acceptSwap(r); toast(res.ok ? 'Swapped 🔄' : res.why); }
+      else r.status = d.v === 'cancel' ? 'cancelled' : 'declined';
+      return save();
+    }
+    if (d.v === 'cancel' && r.from === me()) { if (dispatch('swapCancel', { rid: r.id })) toast('Request cancelled'); }
+    else if (r.to === me() && dispatch('swapAnswer', { rid: r.id, yes: d.v === 'yes' })) toast(d.v === 'yes' ? 'Swapped 🔄' : 'Said no 🙅');
+  },
+
+  /* 💪 personal challenges */
+  chTick: d => {
+    const p = person(d.p); if (!p) return;
+    const on = !S.days[d.k]?.ch?.[p.id]?.[d.tid];
+    if (isAdmin()) { setChallenge(p, d.k, d.tid, on); save(); }
+    else if (!(isPlayer() && p.id === me() && dispatch('challenge', { k: d.k, tid: d.tid, on }))) return;
+    if (on) cheer(S.tasks.find(t => t.id === d.tid)?.pts || 0, '💪');
+  },
+
+  /* 🙋 a housemate's own phone */
+  pTick: d => {
+    const t = findTask(d.k, d.id); if (!t || t.who !== me()) return;
+    if (t.status === 'done') { if (t.review !== 'pending') return toast('The game master already checked it ✓'); dispatch('undo', { k: d.k, id: t.id }); }
+    else if (dispatch('done', { k: d.k, id: t.id })) afterDone(findTask(d.k, d.id), d.k);
+  },
+  pDaily: d => { if (dispatch('daily', { k: d.k, id: d.id })) afterDone(findTask(d.k, d.id), d.k); },
+  pClaim: d => { if (dispatch('claim', { k: d.k, id: d.id })) toast('Grabbed! It\'s an extra for you 🙋'); },
+  pTaskMenu: d => playerTaskMenu(d.k, d.id),
+  pLetGo: d => { if (dispatch('letgo', { k: d.k, id: d.id })) { closeModal(); toast('It\'s up for grabs now 🫳'); } },
+  pSwapPick: d => swapModal(d.k, d.id, true),
+  pSwapAsk: d => {
+    const o = person(findTask(d.k, d.with)?.who);
+    if (dispatch('swapAsk', { k: d.k, id: d.id, with: d.with })) { closeModal(); toast(`Asked ${o?.name || 'them'} 🤝 They'll see it on their phone`); }
+  },
+  pTrade: d => { if (dispatch('trade', { k: d.k, id: d.id, with: d.with })) { closeModal(); toast('Swapped 🔄'); } },
+  pSpClaim: d => { if (dispatch('spClaim', { sid: d.id })) toast('It\'s yours! ⭐'); },
+  pSpTick: d => {
+    const s = findSpecial(d.id); if (!s || s.who !== me()) return;
+    if (s.status === 'done') { if (s.review !== 'pending') return toast('The game master already checked it ✓'); dispatch('spUndo', { sid: s.id }); return; }
+    const k = ui.date >= s.from && ui.date <= s.to && canPlayDay(ui.date) ? ui.date : todayKey();
+    if (dispatch('spDone', { sid: s.id, k })) cheer(s.pts);
+  },
+  pSpMenu: d => {
+    const s = findSpecial(d.id); if (!s) return;
+    openModal(`${sheetHead('⭐ ' + esc(s.name))}<p class="small muted" style="margin-top:0">${s.pts} pts · until ${esc(fmtShort(s.to))}</p>
+      <p class="small">Specials are volunteered, so letting one go is always fine. It goes back up for grabs.</p><button class="btn" data-act="pSpLetGo" data-id="${s.id}">🫳 Let go</button>`);
+  },
+  pSpLetGo: d => { if (dispatch('spLetgo', { sid: d.id })) { closeModal(); toast('It\'s up for grabs again'); } },
+  leavePlayer: () => openModal(`${sheetHead('Disconnect this phone?')}<p>This phone stops being ${esc(person(me())?.name || cloud.name || 'yours')}'s. ${outbox.length ? `<b>${plural(outbox.length, 'change')} haven't been sent yet</b> and will be lost. ` : ''}You can open your link again anytime.</p>
+    <button class="btn big danger" data-act="leavePlayerGo" style="width:100%">Disconnect</button>`),
+  leavePlayerGo: () => { cloud = {}; store.removeItem(LS_CLOUD); outbox = []; storeOutbox(); location.reload(); },
+  joinSwitch: () => { const j = ui.join; if (!j) return; cloud = playerCloud(j); store.setItem(LS_CLOUD, JSON.stringify(cloud)); store.removeItem(LS_VIEW); outbox = []; storeOutbox(); location.reload(); },
+
+  /* 🔗 housemates' own links */
+  invite: d => inviteModal(d.id),
+  copyInvite: () => {
+    const v = val('inv-link');
+    (navigator.clipboard ? navigator.clipboard.writeText(v) : Promise.reject()).then(() => toast('Link copied · send it privately 🔐'), () => { $('#inv-link')?.select(); toast('Select the link and copy it'); });
+  },
+  shareInvite: d => { navigator.share?.({ title: 'Tidy Wish', text: `Your own Tidy Wish link, ${person(d.id)?.name || ''} ✨`, url: val('inv-link') }).catch(() => {}); },
+  saveInviteKey: d => {
+    const t = val('inv-token').replace(/\s+/g, '').replace(/^["']+|["']+$/g, '');
+    if (!/^(github_pat_|ghp_)/.test(t)) return toast('That doesn\'t look like a key (it starts with github_pat_)');
+    cloud.inviteToken = t; store.setItem(LS_CLOUD, JSON.stringify(cloud)); inviteModal(d.id); toast('New links use the housemates\' key ✓');
+  },
+  clearInviteKey: d => { delete cloud.inviteToken; store.setItem(LS_CLOUD, JSON.stringify(cloud)); inviteModal(d.id); toast('New links use your own key'); },
+
+  /* 🧪 test mode */
+  testStart: d => {
+    if (getMode() !== 'test' && !isAdmin()) return;
+    const real = getMode() === 'test' ? readJSON(LS_KEY) : S;
+    const game = d.v === 'copy' && real ? migrate(JSON.parse(JSON.stringify(real))) : defaultState();
+    try { store.setItem(LS_TEST, JSON.stringify(game)); } catch (e) { return toast('Not enough space on this device: ' + e.message); }
+    store.setItem(LS_TESTCFG, JSON.stringify({ as: 'gm', offset: 0 }));
+    location.reload();
+  },
+  testDay: d => {
+    if (getMode() !== 'test') return;
+    testCfg.offset = int(d.d) ? (testCfg.offset || 0) + int(d.d) : 0; store.setItem(LS_TESTCFG, JSON.stringify(testCfg));
+    ui.date = todayKey(); recur(); save(); toast(`It's now ${fmtDay(todayKey())} 🧪`);
+  },
+  testAs: d => {
+    if (getMode() !== 'test') return;
+    testCfg.as = d.id; store.setItem(LS_TESTCFG, JSON.stringify(testCfg));
+    if (d.id !== 'gm') ui.person = d.id;
+    closeModal(); render(); toast(d.id === 'gm' ? 'You\'re the game master 👑' : `Playing as ${person(d.id)?.name} on their phone`);
+  },
+  testReset: () => openModal(`${sheetHead('♻️ Start the test over')}<p>Throw away this test game and start again from:</p>
+    <div class="row gap wrap"><button class="btn big lav" data-act="testStart" data-v="copy">A copy of the real game</button><button class="btn big" data-act="testStart" data-v="blank">An empty game</button></div>`),
+  testExit: () => { store.removeItem(LS_TESTCFG); store.removeItem(LS_TEST); location.reload(); },
 };
 
 const C = { // change handlers
   drawSel: el => { ui.draw.sel[el.dataset.id] = el.checked; $('#drawsum').innerHTML = drawSummary(); },
-  atTpl: el => { const t = S.tasks.find(x => x.id === el.value); if (t) { $('#at-name').value = t.name; $('#at-pts').value = t.pts; } },
+  asSel: el => { ui.assign.sel[el.dataset.id] = el.checked; $('#assum').innerHTML = assignSummary(); },
   tpMode: el => {
     const [lo, hi] = ptsRange(el.value), pts = $('#tp-pts');
     pts.min = lo; pts.max = hi; pts.value = clamp(int(pts.value, lo), lo, hi); $('#tp-range').textContent = `(${lo}–${hi})`;
@@ -1866,11 +2556,11 @@ const I = { // input handlers
     const link = $('#gh-token-link'); if (link) link.href = tokenUrl(val('gh-owner').trim(), val('gh-repo').trim());
     const nm = $('#gh-repo-name'); if (nm) nm.textContent = val('gh-repo').trim() || 'your repo';
   },
-  // Free-time rewards: fill in the name and a price (1 pt per 5 minutes) unless they were typed by hand.
+  // Free-time rewards: fill in the name and a price (3 pts per 10 minutes) unless they were typed by hand.
   rwMins: () => {
     const m = clamp(int(val('rw-m'), 30), 1, 1440), n = $('#rw-n'), c = $('#rw-c');
     if (!n.value.trim() || / of free time$/.test(n.value)) n.value = `${fmtMins(m)} of free time`;
-    if (!c.dataset.touched) c.value = Math.max(1, Math.round(m / 5));
+    if (!c.dataset.touched) c.value = Math.max(1, Math.round(m * 0.3));
   },
   rwTouch: el => { el.dataset.touched = '1'; },
 };
@@ -1880,6 +2570,7 @@ document.addEventListener('click', e => {
   const el = e.target.closest('[data-act]'); if (!el) return;
   const act = el.dataset.act, fn = A[act]; if (!fn) return;
   if (ADMIN.has(act) && !isAdmin()) return toast('👀 View only');
+  if (PLAYER.has(act) && !isPlayer()) return toast('👀 View only');
   fn(el.dataset, el, e);
 });
 document.addEventListener('input', e => { const k = e.target.dataset?.input; if (k) I[k]?.(e.target, e); });
@@ -1890,6 +2581,7 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Enter' && e.target.id === 'np-name') A.addPerson();
   if (e.key === 'Enter' && e.target.id === 'ap-name') A.addPeopleSave();
   if (e.key === 'Enter' && e.target.id === 'dc-name') A.drawAddCustom();
+  if (e.key === 'Enter' && e.target.id === 'as-name') A.asAdd();
   if (e.key === 'Enter' && e.target.id === 'unlock-pin') A.unlockGo();
 });
 $('#importFile').addEventListener('change', async e => {
@@ -1902,17 +2594,40 @@ $('#importFile').addEventListener('change', async e => {
 });
 
 /* ---------- start ---------- */
-if (getMode() === 'local' && ensureRecurring()) save(); else render();
-if (getMode() === 'cloud') cloudPull();
-if (getMode() === 'viewer') { viewerLoad(); setInterval(() => { if (!document.hidden) viewerLoad(); }, 180000); }
+(() => {
+  const m = getMode();
+  if (m === 'player') { if (viewer.loaded) derive(readJSON(LS_VIEW), outbox); render(); playerSync(); }
+  else if (m === 'viewer') { render(); viewerLoad(); }
+  else if (m === 'cloud') { render(); cloudPull(); }
+  else if (ensureRecurring()) save(); else render();
+  if (joinLink && isGmDevice()) joinPrompt(joinLink);
+  else if (joinLink && m === 'player') toast(`Welcome${joinLink.n ? ', ' + joinLink.n : ''}! This phone is yours now ✨`);
+})();
+// Keep up with housemates' phones while the app is open.
+setInterval(() => {
+  if (document.hidden || $('#modal').classList.contains('open')) return;
+  const m = getMode();
+  if (m === 'cloud' && sync.status !== 'saving' && !pushing) cloudPull();
+  else if (m === 'player') playerSync();
+}, 60000);
+setInterval(() => { if (!document.hidden && getMode() === 'viewer') viewerLoad(); }, 180000);
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) return;
-  if (getMode() === 'viewer') viewerLoad();
-  else if (getMode() === 'cloud' && sync.status !== 'saving') cloudPull();
+  const m = getMode();
+  if (m === 'viewer') viewerLoad();
+  else if (m === 'player') playerSync();
+  else if (m === 'cloud' && sync.status !== 'saving') cloudPull();
   else if (ensureRecurring()) { save(); return; }
   render();
 });
-window.addEventListener('online', () => { if (getMode() === 'cloud' && (sync.status === 'offline' || sync.status === 'error')) schedulePush(50); });
+// A housemate link opened while the app is already open in this tab: start over so it's handled.
+window.addEventListener('hashchange', () => { if (/^#join=/.test(location.hash)) location.reload(); });
+window.addEventListener('online', () => {
+  const m = getMode();
+  if (m === 'cloud' && (sync.status === 'offline' || sync.status === 'error')) schedulePush(50);
+  if (m === 'player') playerSync();
+});
 </script>
+
 </body>
 </html>

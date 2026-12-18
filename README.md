@@ -7,7 +7,8 @@ A pastel chore lottery and points shop for a shared home, all in one file: `inde
 - **🔁 Every-day tasks**: routine jobs like feeding the cats or watering the plants aren't in the lottery. They show up every day, 1 point each. Tap **🙋 Grab** and the task goes on your own list. You can also give one to someone every day (✏️ in Setup → Tasks → Whose is it?), or change who does it today from its ⋯ menu.
 - **⭐ Special tasks**: big jobs worth 6–8 points, up for grabs on top of the daily 15. Whoever taps **🙋 Grab** gets it on their own list, until the end of its week or month. Each one comes back every week or every month (or only when you put it up).
 - **💪 Personal challenges**: "Exercise for one hour", "Drink 2.5 L of water" and so on. Anyone can tick them every day for a tiny bonus (1 point).
-- **Grab first, then tick**: every task (from the draw, Up for grabs, Every day or Special tasks) goes on someone's own list first. They tick it off there, the game master checks it, and then the points come in.
+- **📋 Pick from the task list**: nothing from the lottery today, or want more? On their phone, a housemate taps **📋 Pick from the task list** on their own card and picks any lottery task that isn't already on the board. Drawn plus picked tasks can add up to the daily 15 points. A picked task can be put back anytime (no wait), but not swapped.
+- **Grab first, then tick**: every task (from the draw, the task list, Up for grabs, Every day or Special tasks) goes on someone's own list first. They tick it off there, the game master checks it, and then the points come in.
 - **Housemates tick their own tasks** on their own phone with a little animation. Every tick (tasks, every-day tasks, specials, challenges) goes to the game master's **To review** queue, and the points are only added once it's approved ✓. ↩ Reopen puts it back on their list. Things the game master ticks count straight away.
 - **Swaps**: swapping with a housemate is free (they get a request and say yes or no), and so is taking a task worth the same or more from Up for grabs. Letting a task go, or taking a smaller one, has a wait: small tasks once every 2 days, big ones (4+ pts) once every 4 days.
 - **✨ Give points**: for something someone did that wasn't on the board. Pick who, type what they did, choose the points: it goes on their card as a done task and counts like any other. (± in Setup → Housemates still adds or takes away points that don't count as a task.)
@@ -46,7 +47,9 @@ Keep the token to yourself: anyone with it could change the scores. If it leaks,
 ## Housemates on their own phones
 
 Once you're connected, your **Today** screen shows a 📱 card with a **📨 Send link** button for each housemate (the same links are in **⚙️ Setup → ☁️ Sharing**, or tap 🔗 next to a name). Send each link to that person privately (a direct message, not a group chat). A ✅ shows up next to their name once their phone is linked.
-When they open it, the game knows who they are. They can tick their tasks, grab extras, swap, do challenges and buy rewards. They don't need a GitHub account.
+When they open it, the game knows who they are. They can tick their tasks, grab extras, pick from the task list, swap, do challenges and buy rewards. They don't need a GitHub account.
+Their own card is first and says **you**. If it doesn't, they're on the plain link, or their link is out of date.
+Links made before you set the game up again (say, after restoring a backup) still work as long as the name is the same: the phone finds that housemate again by name. If a phone says **This link doesn't match anyone in the game**, send that person a new link.
 Their phones only write their actions to `inbox.json`. Your device checks it every minute while the game is open, adds them to the game, and puts the ticks in your review queue.
 
 The link holds the key. Anyone who has it could play as that person, or change the game data if they know their way around GitHub. If a link ends up somewhere it shouldn't, delete that key on GitHub and make a new one.

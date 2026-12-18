@@ -168,6 +168,7 @@ details>summary::-webkit-details-marker{display:none}
 details>summary::after{content:' ▾';color:var(--muted)}
 details[open]>summary::after{content:' ▴'}
 .setsec>summary{font-size:1.05rem}
+.pickbtn{width:100%;margin-top:10px;display:flex;flex-direction:column;align-items:center;gap:2px}.pickbtn small{font-weight:400;opacity:.8;font-size:.75rem}
 .note{background:#fbf6fb;border-radius:12px;padding:10px 12px;font-size:.85rem;border:1.5px dashed var(--line)}
 code{background:#f4ecf3;padding:1px 6px;border-radius:6px;font-size:.85em;word-break:break-all}
 .steps{display:flex;flex-direction:column;gap:12px;margin-top:12px}
@@ -781,6 +782,11 @@ const findTask = (k, id) => S.days[k]?.tasks.find(t => t.id === id);
 const findSpecial = id => S.specials.find(s => s.id === id);
 const autoLoad = (k, pid, exceptId) => sum((S.days[k]?.tasks || []).filter(t => t.who === pid && t.kind === 'auto' && t.id !== exceptId), t => t.pts);
 const lotteryTasks = () => S.tasks.filter(t => t.mode === 'draw');
+// 📋 Housemates can also pick any task straight from the lottery list (say, when the draw gave them nothing).
+// Lottery tasks plus picked ones fit under the daily cap. Tasks already on that day's board are hidden.
+const sameName = (a, b) => String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
+const onBoard = (k, name) => (S.days[k]?.tasks || []).some(t => t.src !== 'daily' && sameName(t.name, name));
+const pickRoom = (k, pid) => S.settings.cap - autoLoad(k, pid) - sum((S.days[k]?.tasks || []).filter(t => t.who === pid && t.src === 'list'), t => t.pts);
 const specialTasks = () => S.tasks.filter(t => isSpecialMode(t.mode));
 const challengeTasks = () => S.tasks.filter(t => t.mode === 'challenge');
 const tierOf = cost => cost >= S.settings.violetAt ? 'violet' : cost >= S.settings.rareAt ? 'rare' : 'common';
@@ -1316,7 +1322,7 @@ async function tidyInbox(processed) {
 }
 
 const EV_LABEL = { done: 'tick off a task', daily: 'tick off an every-day task', undo: 'un-tick a task', claim: 'grab a task', letgo: 'let go of a task',
-  trade: 'swap a task', swapAsk: 'ask for a swap', swapAnswer: 'answer a swap', swapCancel: 'cancel a swap', spClaim: 'grab a special task',
+  trade: 'swap a task', pick: 'pick that task', swapAsk: 'ask for a swap', swapAnswer: 'answer a swap', swapCancel: 'cancel a swap', spClaim: 'grab a special task',
   spDone: 'finish a special task', spUndo: 'un-tick a special task', spLetgo: 'let go of a special task', challenge: 'tick a challenge', buy: 'buy a reward', use: 'use a reward', hello: 'link their phone' };
 const OK = { ok: true }, nope = why => ({ ok: false, why });
 const grabText = t => t.src === 'daily' ? `grabbed the every-day task “${t.name}”` : `picked up “${t.name}” as an extra`;
@@ -1326,7 +1332,7 @@ const notMine = (t, p) => !t ? 'that task is gone' : t.who !== p.id ? 'it isn\'t
 function applyEvent(ev) {
   const p = person(ev.pid); if (!p || p.active === false) return nope('they aren\'t in the game');
   const k = ev.k, at = ev.at || Date.now(), tk = ev.task ?? ev.id; // phones before v5 sent the task's id as the event id
-  if (k && k <= todayKey() && ['done', 'undo', 'claim', 'letgo', 'daily'].includes(ev.type)) ensureDaily(k); // their phone already shows that day's every-day tasks
+  if (k && k <= todayKey() && ['done', 'undo', 'claim', 'letgo', 'daily', 'pick'].includes(ev.type)) ensureDaily(k); // their phone already shows that day's every-day tasks
   switch (ev.type) {
     case 'done': { const t = findTask(k, tk), why = notMine(t, p); if (why) return nope(why); setDone(t, true, { review: true, at }); return OK; }
     case 'daily': { // older phones ticked every-day tasks without grabbing them first
@@ -1347,19 +1353,32 @@ function applyEvent(ev) {
       if (t.who || t.status !== 'todo') return nope('someone grabbed it first');
       t.who = p.id; t.kind = 'extra'; log(p.id, grabText(t), '🙋', at); return OK;
     }
+    case 'pick': {
+      const tpl = S.tasks.find(x => x.id === ev.tid && x.mode === 'draw');
+      if (!k || !tpl) return nope('that task isn\'t on the list any more');
+      if (onBoard(k, tpl.name)) return nope('it\'s already on the board that day');
+      if (tpl.pts > pickRoom(k, p.id)) return nope(`it would go over their ${S.settings.cap}-pt limit for the day`);
+      getDay(k).tasks.push({ ...mkTask(tpl), id: 'l' + ev.id, who: p.id, kind: 'extra', src: 'list', tid: tpl.id });
+      log(p.id, `picked “${tpl.name}” from the task list`, '📋', at); return OK;
+    }
     case 'letgo': {
       const t = findTask(k, tk), why = notMine(t, p); if (why) return nope(why);
+      if (t.src === 'list') { // picked from the list: it just goes back there, no strings attached
+        S.days[k].tasks = S.days[k].tasks.filter(x => x !== t); log(p.id, `put “${t.name}” back on the task list`, '↩️', at); return OK;
+      }
       if (!spendExchange(p, t, k)) return nope('they have to wait to let go of another task like this');
       t.who = null; t.kind = 'open'; log(p.id, `let go of “${t.name}” (${t.src === 'daily' ? 'back in 🔁 Every day' : 'now up for grabs'})`, '🫳', at); return OK;
     }
     case 'trade': {
       const t = findTask(k, tk), x = findTask(k, ev.with), why = notMine(t, p); if (why) return nope(why);
+      if (t.src === 'list') return nope('a task picked from the list can only be put back');
       if (!x || x.who || x.src === 'daily' || x.status !== 'todo') return nope('someone grabbed the other task first');
       if (tradeCosts(t, x) && !spendExchange(p, t, k)) return nope('they have to wait to swap for a smaller task');
       swapTasks(t, x); bumpSwaps(p.id); log(p.id, `swapped “${t.name}” for “${x.name}” from Up for grabs`, '🔄', at); return OK;
     }
     case 'swapAsk': {
       const t = findTask(k, tk), x = findTask(k, ev.with), o = x && person(x.who), why = notMine(t, p); if (why) return nope(why);
+      if (t.src === 'list' || x?.src === 'list') return nope('tasks picked from the list can\'t be swapped');
       if (!o || o.id === p.id || x.status !== 'todo' || x.src === 'daily') return nope('the other task changed');
       if (S.requests.some(r => r.status === 'open' && r.give === t.id && r.take === x.id)) return nope('they already asked');
       S.requests.push({ id: ev.id, k, from: p.id, to: o.id, give: t.id, take: x.id, status: 'open', at });
@@ -1447,6 +1466,14 @@ function useReward(i, day, at = Date.now()) {
   i.status = 'used'; i.usedAt = at; return OK;
 }
 
+// A link made before the game was set up again points to an id that's gone. If exactly one housemate
+// has the link's name, this phone is theirs: switch to them, so their ticks count again.
+function relinkPlayer() {
+  if (getMode() !== 'player' || isPlayer() || !cloud.name) return false;
+  const same = activePeople().filter(p => sameName(p.name, cloud.name));
+  if (same.length !== 1) return false;
+  cloud = { ...cloud, pid: same[0].id }; store.setItem(LS_CLOUD, JSON.stringify(cloud)); return true;
+}
 // Do something as this phone's housemate. It shows straight away and is sent to GitHub in the background.
 let flushTimer = null;
 function dispatch(type, data = {}) {
@@ -1481,6 +1508,7 @@ async function playerSync(manual) {
     const sent = new Set(events.map(e => e.id));
     outbox = outbox.filter(e => !sent.has(e.id)); storeOutbox();
     derive(r.data, [...events, ...outbox]);
+    relinkPlayer();
     viewer.loaded = true; viewer.at = Date.now(); viewer.err = '';
     if (store.getItem(LS_HELLO) !== cloud.pid && person(me())) { // say hi once, so the game master sees this phone is linked
       const ev = { id: uid(), pid: me(), type: 'hello', at: Date.now() };
@@ -1596,6 +1624,7 @@ function viewToday() {
   if (admin) h += `<div class="tiles"><button class="btn tile pink" data-act="openDraw"><span>🎱</span>Draw tasks</button><button class="btn tile" data-act="openAssign"><span>✋</span>Assign tasks</button><button class="btn tile sky" data-act="newTask"><span>＋</span>New task</button><button class="btn tile sage" data-act="givePts"><span>✨</span>Give points</button></div>`;
   if (admin) h += reviewSection();
   if (admin && getMode() === 'cloud' && store.getItem(LS_PHONEHINT) !== 'off') h += phonesCard();
+  if (getMode() === 'player' && !isPlayer()) h += `<section class="card small" role="alert">⚠️ <b>This link doesn't match anyone in the game${cloud.name ? ` called “${esc(cloud.name)}”` : ''}.</b> Maybe the game was set up again since it was sent. Ask the game master for a new link (📨 Send link, on their Today page) and open it on this phone. Until then you can only watch.</section>`;
   if (getMode() === 'viewer') h += `<section class="card small">👀 <b>You're just watching.</b> To tick off your own tasks, ask the game master for <b>your own link</b> and open it on your phone. What you tick goes to them for a quick check.</section>`;
   h += requestsSection();
   for (const p of activePeople().slice().sort((a, b) => (b.id === mid) - (a.id === mid))) h += personDayCard(p, day, k);
@@ -1603,7 +1632,8 @@ function viewToday() {
   h += dailySection(k, day);
   const open = day.tasks.filter(t => !t.who && t.src !== 'daily');
   h += `<section class="card"><h3>🫧 Up for grabs <small>extra tasks anyone can pick</small></h3>
-    ${open.length ? open.map(t => taskRow(t, k, true)).join('') : `<p class="muted small">Nothing here. Tasks that didn't fit under anyone's ${S.settings.cap}-pt limit in the draw, or that someone let go, show up here.</p>`}</section>`;
+    ${open.length ? open.map(t => taskRow(t, k, true)).join('') : `<p class="muted small">Nothing here. Tasks that didn't fit under anyone's ${S.settings.cap}-pt limit in the draw, or that someone let go, show up here.</p>`}
+    ${isPlayer() && canPlayDay(k) && lotteryTasks().length ? `<p class="small" style="margin:10px 0 0">Want something else? <button class="btn sm sky" data-act="pPickList" data-k="${k}">📋 Pick from the task list</button></p>` : ''}</section>`;
   h += challengesSection(k, day);
   h += specialsSection(k);
   return h;
@@ -1627,7 +1657,7 @@ function personDayCard(p, day, k) {
   const auto = mine.filter(t => t.kind === 'auto'), extra = mine.filter(t => t.kind !== 'auto');
   const counted = auto.filter(t => t.status !== 'excused');
   const doneN = counted.filter(t => t.status === 'done').length;
-  const load = sum(auto, t => t.pts);
+  const load = sum(auto, t => t.pts), picked = sum(extra.filter(t => t.src === 'list'), t => t.pts);
   const pct = counted.length ? Math.round(doneN / counted.length * 100) : 0;
   const all = dayTaskList(k).filter(t => t.who === p.id && t.status === 'done');
   const earned = sum(all, t => t.pts) + sum(paidCh(day.ch?.[p.id]), c => c.pts || 0);
@@ -1640,16 +1670,35 @@ function personDayCard(p, day, k) {
   const good = counted.length && pct >= st.goodPct;
   return `<section class="card person ${you ? 'me' : ''}" style="--pc:${esc(p.color)}">
     <div class="phead">${avatar(p)}<div class="grow"><b>${esc(p.name)}</b>${you ? ' <span class="pill">you</span>' : ''}
-      <div class="muted small">${free ? '🌴 Free day!' : `${load}/${st.cap} pts assigned · ${doneN}/${counted.length} done`}</div></div>
+      <div class="muted small">${free ? '🌴 Free day!' : `${load + picked}/${st.cap} pts ${picked ? 'drawn & picked' : 'assigned'} · ${doneN}/${counted.length} done`}</div></div>
       <div class="earned">+${earned}<small>today</small></div>
       ${isAdmin() ? `<button class="icon" data-act="personDayMenu" data-id="${p.id}" aria-label="Options for ${esc(p.name)}">⋯</button>` : ''}</div>
     ${counted.length ? `<div class="bar ${good ? 'good' : ''}"><i style="width:${pct}%"></i><span>${pct}%${good ? ' · good day ✓' : ''}</span></div>` : ''}
-    ${auto.map(t => taskRow(t, k)).join('') || (free ? '' : '<p class="muted small">No tasks yet.</p>')}
+    ${auto.map(t => taskRow(t, k)).join('') || (free || extra.length || routine.length || sps.length ? '' : '<p class="muted small">No tasks yet.</p>')}
     ${extra.length ? `<div class="sub">Extras</div>${extra.map(t => taskRow(t, k)).join('')}` : ''}
     ${routine.length ? `<div class="sub">🔁 Every day</div>${routine.map(t => taskRow(t, k)).join('')}` : ''}
     ${sps.length ? `<div class="sub">⭐ Special tasks</div>${sps.map(s => specialRow(s, k, true)).join('')}` : ''}
+    ${you && canPlayDay(k) && lotteryTasks().length ? pickButton(k, p) : ''}
     ${waiting ? `<p class="small muted" style="margin:6px 0 0">⏳ ${plural(waiting, 'tick')} waiting for the game master's check · +${waitPts} pts once approved</p>` : ''}
   </section>`;
+}
+function pickButton(k, p) {
+  const room = pickRoom(k, p.id), none = !hasCardTasks(k, p.id);
+  return `<button class="btn ${none ? 'sky' : ''} pickbtn" data-act="pPickList" data-k="${k}">📋 ${none ? 'No tasks? Pick one from the task list' : 'Pick another task from the list'}<small>${room > 0 ? `room for ${room} more pts today` : `full for today (${S.settings.cap} pts)`}</small></button>`;
+}
+const hasCardTasks = (k, pid) => (S.days[k]?.tasks || []).some(t => t.who === pid && t.src !== 'daily');
+// 📋 The whole lottery list, to pick from. It goes on their own card: tick, the game master checks, points.
+function pickModal(k) {
+  const p = person(me()); if (!p) return;
+  const room = pickRoom(k, p.id), cap = S.settings.cap, all = lotteryTasks();
+  const list = all.filter(t => !onBoard(k, t.name)), hidden = all.length - list.length;
+  const rows = byRoom(list).map(([c, ts]) => `<div class="sub">${esc(roomLabel(c))}</div>${ts.sort((a, b) => b.pts - a.pts || a.name.localeCompare(b.name)).map(t =>
+    `<div class="lrow"><span class="grow small"><b>${esc(t.name)}</b></span><span class="pts">${t.pts}</span><button class="btn sm sage" data-act="pPick" data-k="${k}" data-id="${t.id}" ${t.pts > room ? 'disabled' : ''}>🙋 Pick</button></div>`).join('')}`).join('');
+  openModal(`${sheetHead('📋 Pick from the task list')}
+    <p class="small" style="margin-top:0">Anything from the lottery list. It goes on your card and works like the rest: tick it, the game master checks, you get the points. Drawn tasks plus picked ones can add up to ${cap} pts a day.</p>
+    <p class="note" style="margin:0 0 6px">${room > 0 ? `You have room for <b>${room} more pts</b> on ${esc(fmtShort(k))}.` : `Your card is full for ${esc(fmtShort(k))}. You can still grab from 🫧 Up for grabs, 🔁 Every day and ⭐ Special tasks.`}</p>
+    ${rows || '<p class="muted">Everything on the list is already on the board.</p>'}
+    ${hidden ? `<p class="small muted" style="margin:10px 0 0">${plural(hidden, 'task')} already on the board that day ${hidden === 1 ? 'is' : 'are'} hidden. If one's in 🫧 Up for grabs, grab it there.</p>` : ''}`);
 }
 const reviewTag = t => t.review === 'pending' && t.status === 'done' ? ' <span class="rv" title="Waiting for the game master\'s check">⏳</span>' : '';
 const canPlayDay = k => k <= todayKey() && k >= addDays(todayKey(), -1); // phones can tick today and yesterday
@@ -1938,7 +1987,7 @@ function rulesCard() {
   return `<section class="card"><h3>📏 How it works</h3><ul class="small rules">
     <li>🎱 Each day everyone gets up to ${st.cap} pts of tasks from the lottery (or the game master assigns them).</li>
     <li>✅ Tick off your tasks when they're done. The game master checks them (⏳): the points come in once they're approved, and a task that isn't really done goes back on your list.</li>
-    <li>🙋 Want more? Grab tasks from 🫧 Up for grabs, 🔁 Every day and ⭐ Special tasks. They go on your own list, and work the same way: tick, check, points. 💪 Personal challenges are tiny bonuses.</li>
+    <li>🙋 Want more? Grab tasks from 🫧 Up for grabs, 🔁 Every day and ⭐ Special tasks, or pick any task from the 📋 task list (drawn plus picked tasks fit under the daily limit). They go on your own list, and work the same way: tick, check, points. 💪 Personal challenges are tiny bonuses.</li>
     <li>🤝 Swapping with a housemate is free: ask, and they say yes or no. Taking a task worth the same or more from Up for grabs is free too.</li>
     <li>🫳 Letting go of an assigned task (or taking a smaller one): small tasks once every ${plural(st.swapSmallDays, 'day')}, big ones (${st.bigFrom}+ pts) once every ${plural(st.swapBigDays, 'day')}.</li>
     ${st.lockDays > 0 ? `<li>🔒 Your shop closes for ${plural(st.lockDays, 'day')} after a day where you did less than ${st.goodPct}% of your assigned tasks. Days with no assigned tasks, or that the game master marks 🔓, never close it.</li>` : ''}
@@ -2071,8 +2120,8 @@ function exchangeBlock(t, k, p, player = false) {
 function taskMenu(k, id) {
   const t = findTask(k, id); if (!t) return;
   const cap = S.settings.cap, owner = t.who && person(t.who), daily = t.src === 'daily';
-  const kl = daily ? '🔁 Every day' : { auto: 'Assigned', extra: 'Extra', special: '⭐ Special', open: 'Up for grabs' }[t.kind];
-  const canExchange = owner && t.status === 'todo' && !daily;
+  const kl = daily ? '🔁 Every day' : t.src === 'list' ? '📋 Picked from the list' : { auto: 'Assigned', extra: 'Extra', special: '⭐ Special', open: 'Up for grabs' }[t.kind];
+  const canExchange = owner && t.status === 'todo' && !daily && t.src !== 'list';
   openModal(`${sheetHead(esc(t.name))}
     <p class="small muted" style="margin-top:0">${kl} · ${owner ? esc(owner.name) : 'nobody yet'} · ${esc(fmtShort(k))}${t.review === 'pending' ? ' · ⏳ waiting for your check' : ''}</p>
     ${canExchange ? exchangeBlock(t, k, owner) : ''}
@@ -2089,8 +2138,10 @@ function taskMenu(k, id) {
 // A housemate's own ⋯ menu on their phone.
 function playerTaskMenu(k, id) {
   const t = findTask(k, id), p = person(me()); if (!t || !p || t.who !== p.id || t.status !== 'todo') return;
-  const daily = t.src === 'daily', kl = daily ? '🔁 Every day' : { auto: 'Assigned', extra: 'Extra' }[t.kind] || '';
-  openModal(`${sheetHead(esc(t.name))}<p class="small muted" style="margin-top:0">${kl} · ${t.pts} pts · ${esc(fmtShort(k))}</p>${daily
+  const daily = t.src === 'daily', kl = daily ? '🔁 Every day' : t.src === 'list' ? '📋 Picked from the list' : { auto: 'Assigned', extra: 'Extra' }[t.kind] || '';
+  openModal(`${sheetHead(esc(t.name))}<p class="small muted" style="margin-top:0">${kl} · ${t.pts} pts · ${esc(fmtShort(k))}</p>${t.src === 'list'
+    ? `<p class="small">Changed your mind? Put it back on the list. That's always fine.</p><button class="btn sm" data-act="pLetGo" data-k="${k}" data-id="${t.id}">↩ Put it back</button>`
+    : daily
     ? `<p class="small">Changed your mind? Letting it go puts it back in 🔁 Every day for someone else.</p><button class="btn sm" data-act="pLetGo" data-k="${k}" data-id="${t.id}">🫳 Let go</button>`
     : exchangeBlock(t, k, p, true)}`);
 }
@@ -2112,7 +2163,7 @@ function swapModal(k, id, player = false) {
     return `<div class="lrow"><span class="grow small"><b>${esc(x.name)}</b><br><span class="muted">${t.kind === 'auto' ? fmt(mine, p.name) : ''}${theirs !== null ? ' · ' + fmt(theirs, o.name) : ''}${tag}</span></span><span class="pts">${x.pts}</span>${btn}</div>`;
   };
   const people = activePeople().filter(o => o.id !== p.id).map(o => {
-    const list = day.tasks.filter(x => x.who === o.id && x.src !== 'daily' && x.kind !== 'special' && x.status === 'todo');
+    const list = day.tasks.filter(x => x.who === o.id && x.src !== 'daily' && x.src !== 'list' && x.kind !== 'special' && x.status === 'todo');
     return list.length ? `<div class="sub">${esc(o.emoji)} ${esc(o.name)}</div>${list.map(x => row(x, o)).join('')}` : '';
   }).join('');
   const pool = day.tasks.filter(x => !x.who && x.kind === 'open' && x.src !== 'daily' && x.status === 'todo');
@@ -2333,7 +2384,7 @@ const ADMIN = new Set(['openDraw', 'openAssign', 'openAssignFor', 'asTo', 'asKin
   'letGo', 'swapPick', 'swapGo', 'undoExchange', 'drawCat', 'drawClear', 'undoTpl', 'spawnPer',
   'rvOk', 'rvReopen', 'rvAll', 'invite', 'copyInvite', 'shareInvite', 'saveInviteKey', 'clearInviteKey']);
 // Things a housemate does on their own phone (or in test mode, playing as them).
-const PLAYER = new Set(['pTick', 'pClaim', 'pTaskMenu', 'pLetGo', 'pSwapPick', 'pSwapAsk', 'pTrade', 'pSpClaim', 'pSpTick', 'pSpMenu', 'pSpLetGo']);
+const PLAYER = new Set(['pTick', 'pClaim', 'pPickList', 'pPick', 'pTaskMenu', 'pLetGo', 'pSwapPick', 'pSwapAsk', 'pTrade', 'pSpClaim', 'pSpTick', 'pSpMenu', 'pSpLetGo']);
 
 const A = {
   tab: d => { ui.tab = d.tab; closeModal(); render(); window.scrollTo(0, 0); },
@@ -2535,6 +2586,7 @@ const A = {
     const t = findTask(d.k, d.id); if (!t) return;
     if (t.status === 'done') setDone(t, false);
     if (t.status === 'excused') t.status = 'todo';
+    if (t.src === 'list') delete t.src; // the game master moved it: now it's a normal task
     if (t.src === 'daily') { t.who = d.to || null; t.kind = d.to ? 'extra' : 'open'; }
     else if (!d.to) { t.who = null; if (t.kind !== 'special') t.kind = 'open'; }
     else {
@@ -2834,7 +2886,9 @@ const A = {
   },
   pClaim: d => { if (dispatch('claim', { k: d.k, task: d.id })) toast('Grabbed! 🙋 It\'s on your list now'); },
   pTaskMenu: d => playerTaskMenu(d.k, d.id),
-  pLetGo: d => { const daily = findTask(d.k, d.id)?.src === 'daily'; if (dispatch('letgo', { k: d.k, task: d.id })) { closeModal(); toast(daily ? 'It\'s back in 🔁 Every day 🫳' : 'It\'s up for grabs now 🫳'); } },
+  pLetGo: d => { const src = findTask(d.k, d.id)?.src; if (dispatch('letgo', { k: d.k, task: d.id })) { closeModal(); toast(src === 'daily' ? 'It\'s back in 🔁 Every day 🫳' : src === 'list' ? 'Put back on the list ↩' : 'It\'s up for grabs now 🫳'); } },
+  pPickList: d => pickModal(d.k),
+  pPick: d => { const t = S.tasks.find(x => x.id === d.id); if (dispatch('pick', { k: d.k, tid: d.id })) { pickModal(d.k); toast(`“${t?.name || 'It'}” is on your card now 🙋`); } },
   pSwapPick: d => swapModal(d.k, d.id, true),
   pSwapAsk: d => {
     const o = person(findTask(d.k, d.with)?.who);

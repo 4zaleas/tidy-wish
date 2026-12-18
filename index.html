@@ -2202,7 +2202,7 @@ function rewardModal(id) {
     <div class="grid2">
       <div><label class="f">Price (points)</label><input id="rw-c" type="number" min="1" value="${r.cost}" data-input="rwTouch"><span id="rw-eff" class="small muted">${esc(effortText(r.cost))}</span></div>
       <div><label class="f">Limit <span class="muted small">(empty = no limit)</span></label><input id="rw-s" type="number" min="0" value="${unlimited(r) ? '' : r.stock}"></div>
-      <div><label class="f">The limit is for</label><select id="rw-each"><option value="1" ${r.each || !r.id ? 'selected' : ''}>👤 Each person</option><option value="" ${r.each || !r.id ? '' : 'selected'}>🏠 The whole house (shared)</option></select></div>
+      <div><label class="f">The limit is for</label><select id="rw-each"><option value="1" ${r.each || !r.id || unlimited(r) ? 'selected' : ''}>👤 Each person</option><option value="" ${r.each || !r.id || unlimited(r) ? '' : 'selected'}>🏠 The whole house (shared)</option></select></div>
       <div><label class="f">Limit resets</label><select id="rw-rf">${opts(REFILL, r.refill)}</select></div>
       <div><label class="f">Valid for</label><select id="rw-x">${opts(EXPIRY, r.expiry)}</select></div>
     </div>

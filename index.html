@@ -415,8 +415,8 @@ const DEFAULT_TASKS = [
 // Prices: things that cost money cost more, doing it with someone costs more than alone,
 // and free time is 5 pts + 1 pt for every 3 minutes (1 hour = 25).
 // [emoji, name, price, limit, resets, valid for, kind, minutes, shared by the whole house]
-// A limit counts for each person (so nobody takes unlimited naps), except shared evenings and group outings,
-// which happen once for the whole house. A typical day of chores is ~15 pts, a week ~100.
+// Every limit counts for each person, so nobody takes unlimited naps and nobody uses up someone else's.
+// A typical day of chores is ~15 pts, a week ~100.
 const DEFAULT_REWARDS = [
   ["🎵", "Pick the house music today", 5, null, "none", "7d"],
   ["👀", "Ask someone to watch a video of your choice (under 15 min)", 8, null, "none", "7d"],
@@ -438,19 +438,19 @@ const DEFAULT_REWARDS = [
   ["🎮", "1 hour of gaming, no interruptions", 25, 2, "week", "7d"],
   ["📺", "Watch 2 episodes of a series you like (alone)", 25, 2, "week", "7d"],
   ["🥤", "Buy a soda of your choice", 25, 1, "week", "7d"],
-  ["🍿", "You pick the snacks for movie evening", 25, 1, "week", "7d", "normal", null, true],
-  ["🍿", "You pick the snacks for game evening", 25, 1, "week", "7d", "normal", null, true],
-  ["🍿", "You pick the snacks for board game evening", 25, 1, "week", "7d", "normal", null, true],
+  ["🍿", "You pick the snacks for movie evening", 25, 1, "week", "7d"],
+  ["🍿", "You pick the snacks for game evening", 25, 1, "week", "7d"],
+  ["🍿", "You pick the snacks for board game evening", 25, 1, "week", "7d"],
   ["🚶", "Go for a walk and take someone with you", 28, 2, "week", "7d"],
   ["📖", "An hour and a half just to read", 30, 2, "week", "7d"],
   ["✂️", "Creative hour with someone: crafting, colouring, building", 30, 2, "week", "7d"],
-  ["🎬", "You pick the movie for movie evening", 30, 1, "week", "7d", "normal", null, true],
-  ["🕹️", "You pick the game for game evening", 30, 1, "week", "7d", "normal", null, true],
-  ["🎲", "You pick the board game for board game evening", 30, 1, "week", "7d", "normal", null, true],
+  ["🎬", "You pick the movie for movie evening", 30, 1, "week", "7d"],
+  ["🕹️", "You pick the game for game evening", 30, 1, "week", "7d"],
+  ["🎲", "You pick the board game for board game evening", 30, 1, "week", "7d"],
   ["💤", "An hour and a half to take a nap", 35, 1, "week", "7d"],
   ["🎮", "1 hour of gaming with someone", 35, 2, "week", "7d"],
   ["📺", "Watch 2 episodes of a series together with someone", 35, 2, "week", "7d"],
-  ["🥘", "You pick what we eat this Sunday", 35, 1, "week", "7d", "normal", null, true],
+  ["🥘", "You pick what we eat this Sunday", 35, 1, "week", "7d"],
   ["🛒", "A new snack bought for you (not from the bag)", 35, 1, "week", "7d"],
   ["🧖", "Self-care evening: masks, candles, cozy times", 40, 1, "week", "7d"],
   ["🎨", "Two hours of creative time", 40, 1, "week", "7d"],
@@ -460,16 +460,15 @@ const DEFAULT_REWARDS = [
   ["⏱️", "2 hours of free time", 45, 1, "week", "7d", "time", 120],
   ["🛌", "Oversleep on Saturday", 45, 2, "month", "7d"],
   ["💤", "Oversleep on Sunday", 45, 2, "month", "7d"],
-  ["🙅", "Skip one task of your choice", 50, 1, "week", "7d"],
   ["🍦", "Ice cream treat, any flavour", 50, 1, "week", "7d"],
   ["🎨", "Two hours of creative time with someone", 60, 1, "week", "7d"],
   ["💆", "Self-care evening with someone: masks, candles, crafts", 60, 1, "week", "7d"],
   ["⏱️", "3 hours of free time", 65, 1, "week", "7d", "time", 180],
   ["🛁", "Bath day: someone else prepares you a bath", 65, 2, "month", "7d"],
-  ["🍿", "You plan the whole movie evening: movie, snacks and time", 70, 1, "week", "14d", "normal", null, true],
-  ["🕹️", "You plan the whole game evening: game, snacks and time", 70, 1, "week", "14d", "normal", null, true],
-  ["🎲", "You plan the whole board game evening: game, snacks and time", 70, 1, "week", "14d", "normal", null, true],
-  ["📊", "PowerPoint evening (or a theme of your choice), as a group", 70, 1, "month", "14d", "normal", null, true],
+  ["🍿", "You plan the whole movie evening: movie, snacks and time", 70, 1, "week", "14d"],
+  ["🕹️", "You plan the whole game evening: game, snacks and time", 70, 1, "week", "14d"],
+  ["🎲", "You plan the whole board game evening: game, snacks and time", 70, 1, "week", "14d"],
+  ["📊", "PowerPoint evening (or a theme of your choice), as a group", 70, 1, "month", "14d"],
   ["🧋", "Bubble tea or a fancy drink", 75, 2, "month", "14d"],
   ["⏱️", "4 hours of free time", 85, 2, "month", "14d", "time", 240],
   ["🍪", "Someone bakes something for you (you pick)", 90, 1, "month", "14d"],
@@ -479,20 +478,20 @@ const DEFAULT_REWARDS = [
   ["🧁", "Macarons!", 130, 1, "month", "14d"],
   ["🧋", "Bubble tea for you and someone else", 140, 1, "month", "14d"],
   ["🕊️", "\"Don't get mad at me\" coupon", 150, 1, "month", "week"],
-  ["🐉", "Roleplay or Dungeons & Dragons day", 180, 1, "month", "30d", "normal", null, true],
+  ["🐉", "Roleplay or Dungeons & Dragons day", 180, 1, "month", "30d"],
   ["🧺", "Picnic day", 200, 1, "month", "30d"],
   ["☕", "Coffee shop outing", 220, 1, "month", "30d"],
   ["🏛️", "Museum or bookshop visit with someone", 250, 1, "month", "30d"],
   ["🥞", "Brunch outing", 260, 1, "month", "30d"],
-  ["🧺", "Group picnic", 300, 1, "month", "30d", "normal", null, true],
+  ["🧺", "Group picnic", 300, 1, "month", "30d"],
   ["👕", "Buy a new piece of clothing", 320, 1, "month", "30d"],
   ["🎟️", "Cinema outing", 320, 1, "month", "30d"],
   ["🎳", "Bowling or arcade outing", 320, 1, "month", "30d"],
   ["🍽️", "Dinner outing", 380, 1, "month", "30d"],
-  ["☕", "Group coffee shop day", 400, 1, "month", "30d", "normal", null, true],
+  ["☕", "Group coffee shop day", 400, 1, "month", "30d"],
   ["🎁", "You get a present!", 400, 1, "month", "30d"],
-  ["🎊", "Host a celebration", 450, 1, "month", "30d", "normal", null, true],
-  ["🍽️", "Group dinner outing", 600, 1, "month", "30d", "normal", null, true],
+  ["🎊", "Host a celebration", 450, 1, "month", "30d"],
+  ["🍽️", "Group dinner outing", 600, 1, "month", "30d"],
   ["🎒", "Free day out: no tasks, go out for the day (pick a day this week)", 800, 1, "month", "week", "freeday"],
   ["🚗", "A trip somewhere in the country with someone", 900, 1, "month", "30d"],
   ["🌴", "Free day: no tasks on a day you pick (this week)", 1000, 1, "month", "week", "freeday"],
@@ -589,7 +588,7 @@ const mkReward = ([emoji, name, cost, stock, refill, expiry, kind = 'normal', mi
   ({ id: uid(), emoji, name, cost, stock, refill, expiry, kind, ...(mins ? { mins } : {}), ...(stock != null && !house ? { each: true } : {}), on: true, left: stock, period: null });
 function defaultState() {
   return {
-    v: 7, updatedAt: 0, settings: defaultSettings(), people: [],
+    v: 8, updatedAt: 0, settings: defaultSettings(), people: [],
     tasks: DEFAULT_TASKS.map(([cat, name, pts, mode = 'draw']) => ({ id: uid(), cat, name, pts, mode })),
     rewards: DEFAULT_REWARDS.map(mkReward),
     days: {}, specials: [], spawnLog: {}, drawPicks: [], requests: [], processed: [], items: [], log: [],
@@ -613,6 +612,7 @@ function migrate(d) {
   if (v < 5) upgradeToV5(s, b);
   if (v < 6) upgradeToV6(s);
   if (v < 7) upgradeToV7(s);
+  if (v < 8) upgradeToV8(s);
   return s;
 }
 // Version 1 was a gacha. Bring in the priced shop,
@@ -664,6 +664,15 @@ function upgradeToV4(s, b) {
 // v7: fair limits in the shop. Rewards get a limit for each person (unlimited naps are over), shared evenings and
 // group outings stay one for the whole house, and prices are balanced (free time costs a bit more).
 // Matched by name; rewards you made yourself are left alone.
+// v8: every reward limit counts for each person, shared evenings and group outings too.
+// The house music reward someone limited to 3 that never came back is now 3 per person a week.
+// "Skip one task of your choice" is gone from the shop (things already bought stay).
+function upgradeToV8(s) {
+  s.rewards = s.rewards.filter(r => r.name !== 'Skip one task of your choice');
+  for (const r of s.rewards) if (r.stock != null) r.each = true;
+  for (const r of s.rewards) if (/^Pick the house music/.test(r.name) && r.stock != null && r.refill === 'none') r.refill = 'week';
+  s.v = 8;
+}
 function upgradeToV7(s) {
   const bal = new Map(DEFAULT_REWARDS.map(a => [a[1], a]));
   bal.set('Go for a walk on your own (headphones mandatory)', bal.get('Go for a walk on your own (15 minutes)'));

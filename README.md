@@ -13,6 +13,7 @@ A pastel chore lottery and points shop for a shared home, all in one file: `inde
 - **Shop lock**: your shop closes for a day after a day where you did less than 80% of your assigned tasks (ticked tasks waiting for review count).
 - **Rewards run out**: stock refills weekly or monthly (or never), and bought rewards expire.
 - **Leaderboard** (today / this week / all time), weekly MVPs, 35 automatic badges, and special badges you hand out yourself.
+- **🌙 Dark mode**: follows your phone's setting, or tap 🌙 / ☀️ at the top. Each phone picks its own.
 - **🧪 Test mode**: try everything on a copy (play as anyone, skip to the next day) without touching the real game. **💣 Delete everything** starts over from scratch.
 
 Everything (housemates, tasks and their points, rewards and their prices, stock, swap and shop rules) can be edited in the **Setup** tab. Rewards can also be added from the **Shop** tab.

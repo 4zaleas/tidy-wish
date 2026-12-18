@@ -6,6 +6,7 @@
 <meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#fdf7f4">
 <title>Tidy Wish ✦</title>
+<script>/* dark or light before the first paint */try{var tw=localStorage.getItem('tidywish.theme.v1');document.documentElement.dataset.theme=tw==='dark'||(tw!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches)?'dark':'light'}catch(e){}</script>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>✨</text></svg>">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -214,6 +215,65 @@ ul.rules{margin:4px 0;padding:0;list-style:none}ul.rules li{margin:7px 0}
 .cheer i{position:absolute;left:-.4em;top:-.6em;font-style:normal;font-size:1rem;color:var(--c-violet-d);opacity:0;animation:spark .8s ease-out forwards}
 @keyframes rise{0%{opacity:0;transform:translate(-50%,-30%) scale(.6)}20%{opacity:1;transform:translate(-50%,-70%) scale(1.2)}100%{opacity:0;transform:translate(-50%,-260%) scale(1)}}
 @keyframes spark{0%{opacity:1;transform:rotate(var(--a)) translateY(0) scale(.5)}100%{opacity:0;transform:rotate(var(--a)) translateY(-46px) scale(1)}}
+/* dark mode: same pastels, turned down for the night */
+.err{color:#b4434d}
+.status.ico{padding:4px 8px;font-size:.9rem}
+.look{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.look .seg{flex:1;min-width:240px}
+html[data-theme=dark]{color-scheme:dark;
+  --bg:#1d1925; --ink:#ece6f5; --muted:#a99fbf; --line:#3a3248; --card:#26202f;
+  --pink:#6c3c54; --pink-d:#f29bb8; --peach:#6b4a36; --butter:#544a28; --sage:#33503a; --sky:#2d4766; --lav:#4a3d6f;
+  --c-common:#4d6f9e; --c-common-d:#9cc2f5; --c-common-bg:#22324a;
+  --c-rare:#9e4f57; --c-rare-d:#f5a3ab; --c-rare-bg:#43262b;
+  --c-violet:#6d55a3; --c-violet-d:#c9b2ff; --c-violet-bg:#33284d;
+  --shadow:0 1px 0 rgba(0,0,0,.25),0 8px 24px -12px rgba(0,0,0,.7)}
+[data-theme=dark] body{background-image:repeating-linear-gradient(45deg,rgba(242,155,184,.05) 0 2px,transparent 2px 38px),repeating-linear-gradient(-45deg,rgba(201,178,255,.045) 0 2px,transparent 2px 38px)}
+[data-theme=dark] .top{background:rgba(29,25,37,.9)}
+[data-theme=dark] .tabs{background:rgba(29,25,37,.95)}
+[data-theme=dark] .status,[data-theme=dark] .btn,[data-theme=dark] .chip,[data-theme=dark] input,[data-theme=dark] select,[data-theme=dark] textarea,[data-theme=dark] .emojis button{background:#2e2739}
+[data-theme=dark] .btn.pink{background:var(--pink);border-color:#84506a}
+[data-theme=dark] .btn.lav{background:var(--lav);border-color:#5d4f87}
+[data-theme=dark] .btn.sage{background:var(--sage);border-color:#46674c}
+[data-theme=dark] .btn.sky{background:var(--sky);border-color:#3e5d82}
+[data-theme=dark] .btn.danger{background:#47222a;border-color:#6b313b;color:#ff9fab}
+[data-theme=dark] .emojis button.on{background:var(--lav)}
+[data-theme=dark] .err{color:#ff9fab}
+[data-theme=dark] .icon{background:#352d43}
+[data-theme=dark] .chip.on{background:var(--pc,#f7c6d3)}
+[data-theme=dark] .chip.on,[data-theme=dark] .who{color:#2a2335}
+[data-theme=dark] .chip.on small{color:#4b4062}
+[data-theme=dark] .tier-common{--tc:#4d6f9e;--tbg:#212d40}
+[data-theme=dark] .tier-rare{--tc:#9e4f57;--tbg:#36222a}
+[data-theme=dark] .tier-violet{--tc:#6d55a3;--tbg:#2d2443}
+[data-theme=dark] .bar{background:#352d43}
+[data-theme=dark] .bar i{opacity:.6}
+[data-theme=dark] .bar.good i{background:#7fbf73}
+[data-theme=dark] .bar span{text-shadow:0 1px 2px rgba(0,0,0,.6)}
+[data-theme=dark] .check{border-color:#5b4f6d;background:transparent}
+[data-theme=dark] .s-done .check{background:#5fa65a;border-color:#5fa65a}
+[data-theme=dark] .s-excused .check{background:#3a3446;border-color:#3a3446}
+[data-theme=dark] .special .pts{background:linear-gradient(90deg,#6b5524,#6b3a55)}
+[data-theme=dark] .specials{background:linear-gradient(180deg,#2e281c,var(--card) 60%);border-color:#5a4a26}
+[data-theme=dark] .review{background:linear-gradient(180deg,#223020,var(--card) 60%);border-color:#3d5a35}
+[data-theme=dark] .testbar{background:repeating-linear-gradient(-45deg,#383120 0 14px,#30291b 14px 28px);border-color:#6b5a2a}
+[data-theme=dark] .addcard{border-color:#4a3f5a;background:rgba(38,32,47,.65)}
+[data-theme=dark] .addcard:active{background:var(--card)}
+[data-theme=dark] #modal{background:rgba(8,6,12,.6)}
+[data-theme=dark] .sheet,[data-theme=dark] .sheet-head,[data-theme=dark] .drawsum{background:#231d2b}
+[data-theme=dark] .swatches button{border-color:#231d2b}
+[data-theme=dark] .gate{background:#3b3220}
+[data-theme=dark] .gate.ok{background:#25381f}
+[data-theme=dark] .seg{background:#2e2739}
+[data-theme=dark] .seg button.on{background:#463a5c}
+[data-theme=dark] .badge,[data-theme=dark] .note{background:#2c2536}
+[data-theme=dark] code{background:#352d43}
+[data-theme=dark] #toast{background:#ece6f5;color:#1d1925}
+[data-theme=dark] .tbtn{background:#1d1925;color:#ece6f5}
+[data-theme=dark] .buyfx,[data-theme=dark] .lottofx{background:rgba(29,25,37,.94)}
+[data-theme=dark] .rcard{background:linear-gradient(180deg,#2c2536,var(--tbg))}
+[data-theme=dark] .globe{background:radial-gradient(circle at 35% 30%,#4a3f5c 0%,#2f2839 55%,#241e2d 100%);border-color:#4a3d5e}
+[data-theme=dark] .tabs button.dot span::after{border-color:var(--bg)}
+[data-theme=dark] .cheer b{text-shadow:0 2px 0 #000,0 0 8px rgba(0,0,0,.7)}
 @media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;animation-iteration-count:1!important;transition:none!important}}
 </style>
 </head>
@@ -275,6 +335,7 @@ function ago(ms) { const s = (Date.now() - ms) / 1000; if (s < 60) return 'just 
 
 /* ---------- constants & starter content ---------- */
 const LS_KEY = 'tidywish.state.v1', LS_VIEW = 'tidywish.viewcache.v1', LS_CLOUD = 'tidywish.cloud.v1', LS_PIN = 'tidywish.pin', SS_UNLOCK = 'tidywish.unlocked';
+const LS_THEME = 'tidywish.theme.v1';
 const LS_OUTBOX = 'tidywish.outbox.v1', LS_TEST = 'tidywish.testgame.v1', LS_TESTCFG = 'tidywish.test.v1';
 const DATA_BRANCH = 'tidywish-data', DATA_PATH = 'data.json', INBOX_PATH = 'inbox.json';
 // 🧪 Test mode: a sandbox copy of the game with a pretend date. Nothing in it is saved online.
@@ -331,6 +392,7 @@ const DEFAULT_TASKS = [
   ['Bathroom', 'Throw out expired products (bathroom)', 1], ['Bathroom', 'Clean the bathroom mirror', 1],
   ['Hallway', 'Mop the hallway floor', 2], ['Hallway', 'Vacuum or sweep the hallway', 1], ['Hallway', 'Tidy the shoes & coats', 1],
   ['Laundry', 'Laundry: wash & hang one load', 3], ['Laundry', 'Iron clothes (one load)', 3], ['Laundry', 'Fold & put away one load', 2],
+  ['Laundry', 'Get rid of dust & hair on washed clothes', 2], ['Cats', 'Clean cat hair off surfaces', 1],
   ['Errands', 'Big weekly grocery shop', 5], ['Errands', 'Quick grocery run', 3],
   ['Cats', 'Feed the cats', 1, 'daily'], ['Cats', 'Change the cats\' water', 1, 'daily'], ['Cats', 'Brush the cats', 1, 'daily'],
   ['Cats', 'Cat wellness: eye drops', 1, 'daily'], ['Cats', 'Scoop the litter box', 1, 'daily'], ['Plants', 'Water the plants', 1, 'daily'],
@@ -353,7 +415,6 @@ const DEFAULT_REWARDS = [
   ['🎵', 'Pick the house music today', 4, null, 'none', '7d'],
   ['⏱️', '15 minutes of free time', 5, null, 'none', '7d', 'time', 15],
   ['😴', 'Power nap (15–20 minutes)', 6, null, 'none', '7d'],
-  ['🛋️', 'Best spot on the sofa for an evening', 8, null, 'none', '7d'],
   ['👀', 'Ask someone to watch a video of your choice (under 15 min)', 8, null, 'none', '7d'],
   ['⏱️', '30 minutes of free time', 9, null, 'none', '7d', 'time', 30],
   ['🍫', 'A snack from the snack bag', 10, 5, 'week', '7d'],
@@ -426,6 +487,7 @@ const DEFAULT_REWARDS = [
   ['🎁', 'You get a present!', 400, 1, 'month', '30d'],
   ['🎊', 'Host a celebration', 450, 1, 'month', '30d'],
   ['🍽️', 'Group dinner outing', 600, 1, 'month', '30d'],
+  ['🎒', 'Free day out: no tasks, go out for the day (pick a day this week)', 800, 1, 'month', 'week', 'freeday'],
   ['🚗', 'A trip somewhere in the country with someone', 900, 1, 'month', '30d'],
   ['🌴', 'Free day: no tasks on a day you pick (this week)', 1000, 1, 'month', 'week', 'freeday'],
 ];
@@ -487,7 +549,7 @@ const mkReward = ([emoji, name, cost, stock, refill, expiry, kind = 'normal', mi
   ({ id: uid(), emoji, name, cost, stock, refill, expiry, kind, ...(mins ? { mins } : {}), on: true, left: stock, period: null });
 function defaultState() {
   return {
-    v: 4, updatedAt: 0, settings: defaultSettings(), people: [],
+    v: 5, updatedAt: 0, settings: defaultSettings(), people: [],
     tasks: DEFAULT_TASKS.map(([cat, name, pts, mode = 'draw']) => ({ id: uid(), cat, name, pts, mode })),
     rewards: DEFAULT_REWARDS.map(mkReward),
     days: {}, specials: [], spawnLog: {}, drawPicks: [], requests: [], processed: [], items: [], log: [],
@@ -508,6 +570,7 @@ function migrate(d) {
   if (v < 2) upgradeToShop(s, b);
   if (v < 3) upgradeToRooms(s, b, v);
   if (v < 4) upgradeToV4(s, b);
+  if (v < 5) upgradeToV5(s, b);
   return s;
 }
 // Version 1 was a gacha. Bring in the priced shop,
@@ -550,6 +613,18 @@ function upgradeToV4(s, b) {
   if (s.settings.violetAt === 100) s.settings.violetAt = 150;
   delete s.settings.goodDays; delete s.settings.goodWindow;
   s.v = 4;
+}
+// Version 5: a free day out, two laundry/cat tasks, no sofa-spot reward.
+// The setup list now keeps its order when points change, so sort it once by points (biggest first) for the same look as before.
+// New things get fixed ids so every phone that upgrades on its own agrees with the game master's.
+function upgradeToV5(s, b) {
+  s.rewards = s.rewards.filter(r => r.name !== 'Best spot on the sofa for an evening');
+  const add = (list, have, name, id) => { const x = list.find(y => y.name === name); if (x && !have.some(y => y.name === name)) have.push({ ...x, id }); };
+  add(b.rewards, s.rewards, 'Free day out: no tasks, go out for the day (pick a day this week)', 'v5dayout');
+  add(b.tasks, s.tasks, 'Get rid of dust & hair on washed clothes', 'v5lint');
+  add(b.tasks, s.tasks, 'Clean cat hair off surfaces', 'v5cathair');
+  s.tasks = s.tasks.map((t, i) => [t, i]).sort((x, y) => (y[0].pts - x[0].pts) || (x[1] - y[1])).map(x => x[0]);
+  s.v = 5;
 }
 
 /* ---------- where the data lives ---------- */
@@ -1107,41 +1182,41 @@ const notMine = (t, p) => !t ? 'that task is gone' : t.who !== p.id ? 'it isn\'t
 // Something a housemate did on their phone (or in test mode). Checks the rules, then changes the game.
 function applyEvent(ev) {
   const p = person(ev.pid); if (!p || p.active === false) return nope('they aren\'t in the game');
-  const k = ev.k, at = ev.at || Date.now();
+  const k = ev.k, at = ev.at || Date.now(), tk = ev.task ?? ev.id; // phones before v5 sent the task's id as the event id
   switch (ev.type) {
-    case 'done': { const t = findTask(k, ev.id), why = notMine(t, p); if (why) return nope(why); setDone(t, true, { review: true, at }); return OK; }
+    case 'done': { const t = findTask(k, tk), why = notMine(t, p); if (why) return nope(why); setDone(t, true, { review: true, at }); return OK; }
     case 'daily': {
       ensureDaily(k);
-      const t = findTask(k, ev.id);
+      const t = findTask(k, tk);
       if (!t || t.src !== 'daily') return nope('that task is gone');
       if (t.who || t.status !== 'todo') return nope('someone already did it');
       t.who = p.id; t.kind = 'extra'; setDone(t, true, { review: true, at }); return OK;
     }
     case 'undo': {
-      const t = findTask(k, ev.id);
+      const t = findTask(k, tk);
       if (!t || t.who !== p.id || t.status !== 'done') return nope('it isn\'t ticked');
       if (t.review !== 'pending') return nope('the game master already checked it');
       setDone(t, false, { at }); if (t.src === 'daily') { t.who = null; t.kind = 'open'; } return OK;
     }
     case 'claim': {
-      const t = findTask(k, ev.id);
+      const t = findTask(k, tk);
       if (!t || t.src === 'daily') return nope('that task is gone');
       if (t.who || t.status !== 'todo') return nope('someone grabbed it first');
       t.who = p.id; t.kind = 'extra'; log(p.id, `picked up “${t.name}” as an extra`, '🙋', at); return OK;
     }
     case 'letgo': {
-      const t = findTask(k, ev.id), why = notMine(t, p); if (why) return nope(why);
+      const t = findTask(k, tk), why = notMine(t, p); if (why) return nope(why);
       if (!spendExchange(p, t, k)) return nope('they have to wait to let go of another task like this');
       t.who = null; t.kind = 'open'; log(p.id, `let go of “${t.name}” (now up for grabs)`, '🫳', at); return OK;
     }
     case 'trade': {
-      const t = findTask(k, ev.id), x = findTask(k, ev.with), why = notMine(t, p); if (why) return nope(why);
+      const t = findTask(k, tk), x = findTask(k, ev.with), why = notMine(t, p); if (why) return nope(why);
       if (!x || x.who || x.src === 'daily' || x.status !== 'todo') return nope('someone grabbed the other task first');
       if (tradeCosts(t, x) && !spendExchange(p, t, k)) return nope('they have to wait to swap for a smaller task');
       swapTasks(t, x); bumpSwaps(p.id); log(p.id, `swapped “${t.name}” for “${x.name}” from Up for grabs`, '🔄', at); return OK;
     }
     case 'swapAsk': {
-      const t = findTask(k, ev.id), x = findTask(k, ev.with), o = x && person(x.who), why = notMine(t, p); if (why) return nope(why);
+      const t = findTask(k, tk), x = findTask(k, ev.with), o = x && person(x.who), why = notMine(t, p); if (why) return nope(why);
       if (!o || o.id === p.id || x.status !== 'todo' || x.src === 'daily') return nope('the other task changed');
       if (S.requests.some(r => r.status === 'open' && r.give === t.id && r.take === x.id)) return nope('they already asked');
       S.requests.push({ id: ev.id, k, from: p.id, to: o.id, give: t.id, take: x.id, status: 'open', at });
@@ -1227,7 +1302,7 @@ function useReward(i, day, at = Date.now()) {
 let flushTimer = null;
 function dispatch(type, data = {}) {
   const pid = me(); if (!pid) return null;
-  const ev = { id: uid(), pid, type, at: Date.now(), ...data };
+  const ev = { ...data, id: uid(), pid, type, at: Date.now() }; // its own id, so ticking, un-ticking and ticking again are 3 events
   const r = applyEvent(ev);
   if (!r.ok) { toast(`Can't ${EV_LABEL[type] || 'do that'}: ${r.why}`); return null; }
   if (getMode() === 'test') save();
@@ -1292,6 +1367,24 @@ function personChips(sel, act = 'selPerson') {
   return `<div class="chips">${activePeople().map(p => `<button class="chip ${p.id === sel ? 'on' : ''}" style="--pc:${esc(p.color)}" data-act="${act}" data-id="${p.id}">${esc(p.emoji)} ${esc(p.name)}</button>`).join('')}${isAdmin() ? '<button class="chip" data-act="quickAdd" aria-label="Add a housemate">＋</button>' : ''}</div>`;
 }
 
+/* ---------- light / dark (saved per device) ---------- */
+const darkQuery = window.matchMedia ? matchMedia('(prefers-color-scheme: dark)') : null;
+const themePref = () => ['light', 'dark'].includes(store.getItem(LS_THEME)) ? store.getItem(LS_THEME) : 'auto';
+const isDark = () => themePref() === 'dark' || (themePref() === 'auto' && !!darkQuery?.matches);
+function applyTheme() {
+  const dark = isDark();
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  $('meta[name=theme-color]')?.setAttribute('content', dark ? '#1d1925' : '#fdf7f4');
+}
+function setTheme(t) {
+  if (t === 'auto') store.removeItem(LS_THEME); else store.setItem(LS_THEME, t);
+  applyTheme(); render();
+}
+function lookCard() {
+  const t = themePref();
+  return `<section class="card look"><b>🌗 Look on this device</b><div class="seg">${[['auto', 'Like my phone'], ['light', '☀️ Light'], ['dark', '🌙 Dark']].map(([k, l]) => `<button class="${t === k ? 'on' : ''}" data-act="themeSet" data-v="${k}">${l}</button>`).join('')}</div></section>`;
+}
+
 function renderHeader() {
   const m = getMode(); let s = '';
   if (m === 'local') s = `<span class="status">📱 On this device</span>`;
@@ -1302,6 +1395,7 @@ function renderHeader() {
     s = `<button class="status" data-act="syncNow" title="${esc(sync.err)}"><i style="background:${c}"></i>${m === 'player' ? `${esc(p?.emoji || '🙋')} ${esc(p?.name || cloud.name || 'Me')} · ` : ''}${l}</button>`;
   } else s = `<button class="status" data-act="refresh">👀 View only · ${viewer.at ? ago(viewer.at) : '…'} ↻</button>`;
   if (store.getItem(LS_PIN) && (m === 'local' || m === 'cloud')) s += `<button class="status" data-act="${locked() ? 'unlock' : 'lock'}" aria-label="${locked() ? 'Unlock' : 'Lock'}">${locked() ? '🔒' : '🔓'}</button>`;
+  s += `<button class="status ico" data-act="theme" aria-label="${isDark() ? 'Light mode' : 'Dark mode'}" title="${isDark() ? 'Light mode' : 'Dark mode'}">${isDark() ? '☀️' : '🌙'}</button>`;
   $('#status').innerHTML = s;
 }
 // Things waiting for whoever holds this device (a dot on the Today tab).
@@ -1555,8 +1649,8 @@ function viewSetup() {
   ].map(([m, title, note]) => {
     const list = S.tasks.filter(t => t.mode === m), key = 'm-' + m;
     const rows = m === 'draw' || m === 'daily'
-      ? byRoom(list).map(([cat, l]) => `<div class="sub">${esc(roomLabel(cat))}</div>` + l.sort((a, b) => b.pts - a.pts).map(tplRow).join('')).join('')
-      : list.sort((a, b) => b.pts - a.pts).map(tplRow).join('');
+      ? byRoom(list).map(([cat, l]) => `<div class="sub">${esc(roomLabel(cat))}</div>` + l.map(tplRow).join('')).join('')
+      : list.map(tplRow).join('');
     return `<details class="grp" data-sec="${key}" ${ui.setupOpen[key] === false ? '' : 'open'}><summary>${title} <small class="muted">(${list.length})</small></summary>
       <div class="row between gap"><p class="small muted" style="margin:2px 0">${note}</p><button class="btn sm sky" data-act="editTpl" data-id="" data-mode="${m}">＋ Add</button></div>
       ${rows || '<p class="muted small">None yet.</p>'}</details>`;
@@ -1570,7 +1664,7 @@ function viewSetup() {
       <p class="small">🔗 Each housemate gets <b>their own link</b> from 👥 Housemates above, so they can tick off their tasks on their phone. Anyone else can watch (read-only) at:</p>
       <p><code>${esc(pagesUrl())}</code></p>
       <div class="row gap wrap"><button class="btn" data-act="copyLink">Copy watch link</button><button class="btn" data-act="syncNow">Sync now</button><button class="btn danger" data-act="disconnect">Disconnect this device</button></div>
-      ${sync.err ? `<p class="small" style="color:#b4434d">Last error: ${esc(sync.err)}</p>` : ''}`
+      ${sync.err ? `<p class="small err">Last error: ${esc(sync.err)}</p>` : ''}`
     : connectForm(c);
   return `
   <section class="card"><div class="row between"><h3 style="margin:0">👥 Housemates <small>${activePeople().length}</small></h3><button class="btn sm pink" data-act="quickAdd">＋ Add</button></div>
@@ -1622,15 +1716,17 @@ function viewSetup() {
     <div class="row gap wrap"><button class="btn" data-act="exportData">⬇️ Download backup</button><button class="btn" data-act="importData">⬆️ Restore backup</button></div>
     <label class="f">Lock PIN for this device <span class="muted small">(stops others from ticking tasks if they borrow your phone)</span></label>
     <div class="row gap"><input id="pin" type="password" inputmode="numeric" placeholder="${store.getItem(LS_PIN) ? 'PIN is set' : 'e.g. 1234'}" class="grow" maxlength="12"><button class="btn" data-act="setPin">Set</button>${store.getItem(LS_PIN) ? '<button class="btn" data-act="clearPin">Remove</button>' : ''}</div></details>
+  ${lookCard()}
   <p class="center small muted">Tidy Wish ✦ made with love for a tidier home</p>`;
 }
 // Setup for housemates' phones, viewers, and test mode while playing as someone.
-function setupForOthers(mode, c) {
+function setupForOthers(mode, c) { return setupForOthersMain(mode, c) + lookCard(); }
+function setupForOthersMain(mode, c) {
   const p = person(me());
   if (mode === 'test') return `<section class="card"><h3>🧪 Playing as ${esc(p?.name || '…')}</h3><p class="small">This is what ${esc(p?.name || 'they')} see${p ? 's' : ''} on their own phone. Tap 👑 Game master in the bar at the top to get your Setup back.</p></section>${rulesCard()}`;
   if (mode === 'player') return `<section class="card"><h3>🙋 This phone is ${p ? esc(p.emoji + ' ' + p.name) + '\'s' : 'a housemate\'s'}</h3>
       ${p ? '<p class="small">Tick off your tasks, grab extras, swap and shop with your points. The game master checks what you tick (⏳ means it\'s waiting for a check).</p>' : '<p class="small">This link belongs to someone who isn\'t in the game any more. Ask the game master for a new link.</p>'}
-      ${outbox.length ? `<p class="small" style="color:#b4434d">${plural(outbox.length, 'change')} not sent yet. They'll go as soon as you're online.</p>` : ''}
+      ${outbox.length ? `<p class="small err">${plural(outbox.length, 'change')} not sent yet. They'll go as soon as you're online.</p>` : ''}
       <div class="row gap wrap"><button class="btn" data-act="syncNow">↻ Sync now</button><button class="btn danger" data-act="leavePlayer">Disconnect this phone</button></div></section>${rulesCard()}`;
   return `<section class="card"><h3>👀 You're viewing</h3><p class="small">This board is read-only. Housemates: ask the game master for your own link, so you can tick off your tasks from your phone.</p></section>${viewer.loaded ? rulesCard() : ''}
     ${mode === 'viewer' ? `<details class="card setsec" data-sec="login" ${ui.setupOpen.login || !viewer.loaded ? 'open' : ''}><summary>🔑 Game master login</summary>${connectForm(c)}</details>` : ''}
@@ -1669,7 +1765,7 @@ function connectForm(c) {
       <div class="step"><span class="n">2</span><div class="grow"><b>Come back here and paste it</b>
         <div class="row gap" style="margin-top:6px"><input id="gh-token" type="password" placeholder="github_pat_…" autocomplete="off" autocapitalize="off" spellcheck="false" class="grow"><button class="btn" data-act="pasteToken">📋 Paste</button></div></div></div>
       <div class="step"><span class="n">3</span><div class="grow"><button class="btn big pink" data-act="connect" style="width:100%">Connect</button>
-        <p id="connect-err" class="small" style="color:#b4434d;margin:8px 0 0" role="alert"></p></div></div>
+        <p id="connect-err" class="small err" style="margin:8px 0 0" role="alert"></p></div></div>
     </div>`;
 }
 function pagesUrl() {
@@ -2313,6 +2409,10 @@ const A = {
     log(p.id, `got a refund for “${i.name}” (+${i.cost || 0} pts)`, '↩️'); save(); toast(`Refunded ${i.cost || 0} pts`);
   },
 
+  /* look */
+  theme: () => setTheme(isDark() ? 'light' : 'dark'),
+  themeSet: d => setTheme(d.v),
+
   /* setup */
   editTpl: d => tplModal(d.id, d.mode),
   tplPts: d => {
@@ -2407,7 +2507,7 @@ const A = {
       else sync.sha = await remoteWrite(c, r.data, r.sha);
       cloud = c; store.setItem(LS_CLOUD, JSON.stringify(cloud));
       sync.status = 'ok'; sync.err = '';
-      const warn = body.private ? '<p class="small" style="color:#b4434d">Heads up: this repo is <b>private</b>, so housemates won\'t be able to see the board. Make it public to share.</p>' : '';
+      const warn = body.private ? '<p class="small err">Heads up: this repo is <b>private</b>, so housemates won\'t be able to see the board. Make it public to share.</p>' : '';
       if (r.missing) {
         openModal(`${sheetHead('Connected ✨')}<p>This device now saves the game online. Housemates can watch at:</p><p><code>${esc(pagesUrl())}</code></p>${warn}<button class="btn big pink" data-act="tab" data-tab="today" style="width:100%">Let's play ✨</button>`);
       } else if (fresh) {
@@ -2468,19 +2568,19 @@ const A = {
   /* 🙋 a housemate's own phone */
   pTick: d => {
     const t = findTask(d.k, d.id); if (!t || t.who !== me()) return;
-    if (t.status === 'done') { if (t.review !== 'pending') return toast('The game master already checked it ✓'); dispatch('undo', { k: d.k, id: t.id }); }
-    else if (dispatch('done', { k: d.k, id: t.id })) afterDone(findTask(d.k, d.id), d.k);
+    if (t.status === 'done') { if (t.review !== 'pending') return toast('The game master already checked it ✓'); dispatch('undo', { k: d.k, task: t.id }); }
+    else if (dispatch('done', { k: d.k, task: t.id })) afterDone(findTask(d.k, d.id), d.k);
   },
-  pDaily: d => { if (dispatch('daily', { k: d.k, id: d.id })) afterDone(findTask(d.k, d.id), d.k); },
-  pClaim: d => { if (dispatch('claim', { k: d.k, id: d.id })) toast('Grabbed! It\'s an extra for you 🙋'); },
+  pDaily: d => { if (dispatch('daily', { k: d.k, task: d.id })) afterDone(findTask(d.k, d.id), d.k); },
+  pClaim: d => { if (dispatch('claim', { k: d.k, task: d.id })) toast('Grabbed! It\'s an extra for you 🙋'); },
   pTaskMenu: d => playerTaskMenu(d.k, d.id),
-  pLetGo: d => { if (dispatch('letgo', { k: d.k, id: d.id })) { closeModal(); toast('It\'s up for grabs now 🫳'); } },
+  pLetGo: d => { if (dispatch('letgo', { k: d.k, task: d.id })) { closeModal(); toast('It\'s up for grabs now 🫳'); } },
   pSwapPick: d => swapModal(d.k, d.id, true),
   pSwapAsk: d => {
     const o = person(findTask(d.k, d.with)?.who);
-    if (dispatch('swapAsk', { k: d.k, id: d.id, with: d.with })) { closeModal(); toast(`Asked ${o?.name || 'them'} 🤝 They'll see it on their phone`); }
+    if (dispatch('swapAsk', { k: d.k, task: d.id, with: d.with })) { closeModal(); toast(`Asked ${o?.name || 'them'} 🤝 They'll see it on their phone`); }
   },
-  pTrade: d => { if (dispatch('trade', { k: d.k, id: d.id, with: d.with })) { closeModal(); toast('Swapped 🔄'); } },
+  pTrade: d => { if (dispatch('trade', { k: d.k, task: d.id, with: d.with })) { closeModal(); toast('Swapped 🔄'); } },
   pSpClaim: d => { if (dispatch('spClaim', { sid: d.id })) toast('It\'s yours! ⭐'); },
   pSpTick: d => {
     const s = findSpecial(d.id); if (!s || s.who !== me()) return;
@@ -2611,6 +2711,8 @@ setInterval(() => {
   else if (m === 'player') playerSync();
 }, 60000);
 setInterval(() => { if (!document.hidden && getMode() === 'viewer') viewerLoad(); }, 180000);
+applyTheme();
+darkQuery?.addEventListener?.('change', () => { if (themePref() === 'auto') { applyTheme(); renderHeader(); } });
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) return;
   const m = getMode();

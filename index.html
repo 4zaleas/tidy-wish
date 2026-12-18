@@ -274,6 +274,10 @@ html[data-theme=dark]{color-scheme:dark;
 [data-theme=dark] .globe{background:radial-gradient(circle at 35% 30%,#4a3f5c 0%,#2f2839 55%,#241e2d 100%);border-color:#4a3d5e}
 [data-theme=dark] .tabs button.dot span::after{border-color:var(--bg)}
 [data-theme=dark] .cheer b{text-shadow:0 2px 0 #000,0 0 8px rgba(0,0,0,.7)}
+.chip.done{background:var(--sage);border-color:transparent}
+.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.tiles.two{grid-template-columns:1fr 1fr}
+.btn.tile{display:flex;flex-direction:column;align-items:center;gap:3px;padding:10px 6px;border-radius:18px;font-size:.92rem;line-height:1.15}
+.btn.tile span{font-size:1.45rem;line-height:1}
 @media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;animation-iteration-count:1!important;transition:none!important}}
 </style>
 </head>
@@ -335,7 +339,7 @@ function ago(ms) { const s = (Date.now() - ms) / 1000; if (s < 60) return 'just 
 
 /* ---------- constants & starter content ---------- */
 const LS_KEY = 'tidywish.state.v1', LS_VIEW = 'tidywish.viewcache.v1', LS_CLOUD = 'tidywish.cloud.v1', LS_PIN = 'tidywish.pin', SS_UNLOCK = 'tidywish.unlocked';
-const LS_THEME = 'tidywish.theme.v1';
+const LS_THEME = 'tidywish.theme.v1', LS_HELLO = 'tidywish.hello.v1', LS_PHONEHINT = 'tidywish.phonehint.v1';
 const LS_OUTBOX = 'tidywish.outbox.v1', LS_TEST = 'tidywish.testgame.v1', LS_TESTCFG = 'tidywish.test.v1';
 const DATA_BRANCH = 'tidywish-data', DATA_PATH = 'data.json', INBOX_PATH = 'inbox.json';
 // 🧪 Test mode: a sandbox copy of the game with a pretend date. Nothing in it is saved online.
@@ -1175,7 +1179,7 @@ async function tidyInbox(processed) {
 
 const EV_LABEL = { done: 'tick off a task', daily: 'tick off an every-day task', undo: 'un-tick a task', claim: 'grab a task', letgo: 'let go of a task',
   trade: 'swap a task', swapAsk: 'ask for a swap', swapAnswer: 'answer a swap', swapCancel: 'cancel a swap', spClaim: 'grab a special task',
-  spDone: 'finish a special task', spUndo: 'un-tick a special task', spLetgo: 'let go of a special task', challenge: 'tick a challenge', buy: 'buy a reward', use: 'use a reward' };
+  spDone: 'finish a special task', spUndo: 'un-tick a special task', spLetgo: 'let go of a special task', challenge: 'tick a challenge', buy: 'buy a reward', use: 'use a reward', hello: 'link their phone' };
 const OK = { ok: true }, nope = why => ({ ok: false, why });
 // Why person p can't act on task t right now ('' = they can).
 const notMine = (t, p) => !t ? 'that task is gone' : t.who !== p.id ? 'it isn\'t on their list any more' : t.status !== 'todo' ? 'it was already ticked' : '';
@@ -1248,6 +1252,7 @@ function applyEvent(ev) {
     case 'spLetgo': { const s = findSpecial(ev.sid), why = notMine(s, p); if (why) return nope(why); s.who = null; log(p.id, `let go of the special task “${s.name}”`, '🫳', at); return OK; }
     case 'challenge': return setChallenge(p, k, ev.tid, !!ev.on, at);
     case 'buy': return buyReward(p, S.rewards.find(r => r.id === ev.rid), k, at, 'i' + ev.id);
+    case 'hello': { const first = !p.phoneAt; p.phoneAt = at; if (first) log(p.id, 'linked their phone', '📱', at); return OK; }
     case 'use': {
       const i = S.items.find(x => x.id === ev.iid);
       if (!i || i.pid !== p.id || i.status !== 'active') return nope('it was already used');
@@ -1333,6 +1338,10 @@ async function playerSync(manual) {
     outbox = outbox.filter(e => !sent.has(e.id)); storeOutbox();
     derive(r.data, [...events, ...outbox]);
     viewer.loaded = true; viewer.at = Date.now(); viewer.err = '';
+    if (store.getItem(LS_HELLO) !== cloud.pid && person(me())) { // say hi once, so the game master sees this phone is linked
+      const ev = { id: uid(), pid: me(), type: 'hello', at: Date.now() };
+      store.setItem(LS_HELLO, cloud.pid); applyEvent(ev); outbox.push(ev); storeOutbox(); playerAgain = true;
+    }
     sync.status = 'ok'; sync.err = '';
     if (manual) toast('Up to date ✓');
   } catch (e) {
@@ -1428,8 +1437,10 @@ function viewToday() {
       <button class="icon" data-act="day" data-d="-1" aria-label="Previous day">◀</button>
       <div><div class="dname">${esc(fmtDay(k))}</div>${isToday ? '<span class="pill">Today</span>' : '<button class="pill" data-act="dayToday">↩ Back to today</button>'}</div>
       <button class="icon" data-act="day" data-d="1" aria-label="Next day">▶</button></section>`;
-  if (admin) h += `<div class="row gap"><button class="btn big pink" data-act="openDraw">🎱 Draw tasks</button><button class="btn big" data-act="openAssign">✋ Assign tasks</button></div>`;
+  if (admin) h += `<div class="tiles"><button class="btn tile pink" data-act="openDraw"><span>🎱</span>Draw tasks</button><button class="btn tile" data-act="openAssign"><span>✋</span>Assign tasks</button><button class="btn tile sky" data-act="newTask"><span>＋</span>New task</button></div>`;
   if (admin) h += reviewSection();
+  if (admin && getMode() === 'cloud' && store.getItem(LS_PHONEHINT) !== 'off') h += phonesCard();
+  if (getMode() === 'viewer') h += `<section class="card small">👀 <b>You're just watching.</b> To tick off your own tasks, ask the game master for <b>your own link</b> and open it on your phone. What you tick goes to them for a quick check.</section>`;
   h += requestsSection();
   for (const p of activePeople().slice().sort((a, b) => (b.id === mid) - (a.id === mid))) h += personDayCard(p, day, k);
   if (admin) h += `<button class="addcard" data-act="quickAdd">＋ Add a housemate</button>`;
@@ -1440,6 +1451,14 @@ function viewToday() {
   h += challengesSection(k, day);
   h += specialsSection(k);
   return h;
+}
+// Game master, online: get everyone's phone linked so they can tick off their own tasks.
+function phonesCard() {
+  const ppl = activePeople(); if (!ppl.length || ppl.every(p => p.phoneAt)) return '';
+  return `<section class="card"><div class="row between gap"><h3 style="margin:0">📱 Let them tick off their own tasks</h3><button class="icon sm" data-act="hidePhones" aria-label="Hide this">✕</button></div>
+    <p class="small">Send each housemate their own link. On their phone they tick off their tasks, and every tick comes to you in 📥 To review. The plain link only lets people watch.</p>
+    <div class="chips wrap">${ppl.map(p => p.phoneAt ? `<span class="chip done">✅ ${esc(p.emoji)} ${esc(p.name)}</span>` : `<button class="chip" data-act="invite" data-id="${p.id}">${esc(p.emoji)} ${esc(p.name)} · 📨 Send link</button>`).join('')}</div>
+    <p class="small muted" style="margin:6px 0 0">✅ = their phone is linked. Playing too? Skip your own name, or tap ✕ to hide this.</p></section>`;
 }
 function personDayCard(p, day, k) {
   const st = S.settings, mine = day.tasks.filter(t => t.who === p.id && t.src !== 'daily');
@@ -1629,7 +1648,7 @@ function viewSetup() {
   const mode = getMode(), c = cloudCfg();
   if (!isAdmin()) return setupForOthers(mode, c);
   const st = S.settings, open = k => ui.setupOpen[k] ? 'open' : '', test = mode === 'test';
-  const peopleRows = activePeople().map(p => `<div class="lrow">${avatar(p, true)}<span class="grow"><b>${esc(p.name)}</b><br><span class="small muted">${p.points} pts</span></span>
+  const peopleRows = activePeople().map(p => `<div class="lrow">${avatar(p, true)}<span class="grow"><b>${esc(p.name)}</b><br><span class="small muted">${p.points} pts${p.phoneAt ? ' · 📱 linked' : ''}</span></span>
      <button class="icon sm" data-act="invite" data-id="${p.id}" aria-label="${esc(p.name)}'s own link">🔗</button><button class="icon sm" data-act="editPerson" data-id="${p.id}" aria-label="Edit ${esc(p.name)}">✏️</button><button class="icon sm" data-act="adjustPerson" data-id="${p.id}" aria-label="Adjust points">±</button><button class="icon sm" data-act="badgePerson" data-id="${p.id}" aria-label="Give badge">🏅</button><button class="btn sm danger" data-act="removePerson" data-id="${p.id}">Remove</button></div>`).join('');
   const removed = S.people.filter(p => p.active === false);
   const removedRows = removed.map(p => `<div class="lrow">${avatar(p, true)}<span class="grow"><b>${esc(p.name)}</b><br><span class="small muted">${p.points} pts kept</span></span><button class="btn sm sage" data-act="restorePerson" data-id="${p.id}">Bring back</button><button class="icon sm" data-act="deletePerson" data-id="${p.id}" aria-label="Delete ${esc(p.name)} forever">🗑️</button></div>`).join('');
@@ -1661,12 +1680,15 @@ function viewSetup() {
   }).join('');
   const share = test ? '<p class="small">Paused in 🧪 test mode: nothing you do here is saved online.</p>'
     : mode === 'cloud' ? `<p class="small">✅ Connected to <code>${esc(c.owner)}/${esc(c.repo)}</code>. Every change is saved there.</p>
-      <p class="small">🔗 Each housemate gets <b>their own link</b> from 👥 Housemates above, so they can tick off their tasks on their phone. Anyone else can watch (read-only) at:</p>
+      <p class="small">📱 <b>Housemates' own links</b>: with theirs, they tick off their tasks on their phone and the ticks come to you to review.</p>
+      ${activePeople().map(p => `<div class="lrow">${avatar(p, true)}<span class="grow"><b>${esc(p.name)}</b><br><span class="small muted">${p.phoneAt ? '✅ phone linked' : 'not linked yet'}</span></span><button class="btn sm ${p.phoneAt ? '' : 'pink'}" data-act="invite" data-id="${p.id}">📨 ${p.phoneAt ? 'Link again' : 'Send link'}</button></div>`).join('')}
+      <p class="small" style="margin-top:12px">👀 Anyone else can only watch, at:</p>
       <p><code>${esc(pagesUrl())}</code></p>
       <div class="row gap wrap"><button class="btn" data-act="copyLink">Copy watch link</button><button class="btn" data-act="syncNow">Sync now</button><button class="btn danger" data-act="disconnect">Disconnect this device</button></div>
       ${sync.err ? `<p class="small err">Last error: ${esc(sync.err)}</p>` : ''}`
     : connectForm(c);
   return `
+  <div class="tiles two"><button class="btn tile sky" data-act="newTask"><span>＋</span>New task</button><button class="btn tile lav" data-act="editReward" data-id=""><span>🎁</span>New reward</button></div>
   <section class="card"><div class="row between"><h3 style="margin:0">👥 Housemates <small>${activePeople().length}</small></h3><button class="btn sm pink" data-act="quickAdd">＋ Add</button></div>
     ${peopleRows || '<p class="muted small">Nobody yet. Tap ＋ Add.</p>'}
     ${peopleRows ? '<p class="small muted" style="margin:8px 0 0">🔗 = their own link, to tick off tasks from their phone · ± = add or take away points</p>' : ''}
@@ -1963,6 +1985,7 @@ function inviteModal(pid) {
   if (!link) return openModal(`${sheetHead('🔗 ' + esc(p.name) + '\'s own link')}<p>First connect this device to GitHub in ⚙️ Setup → ☁️ Sharing with housemates. Then each housemate can get their own link.</p>`);
   const c = cloudCfg();
   openModal(`${sheetHead('🔗 ' + esc(p.name) + '\'s own link')}
+    ${p.phoneAt ? `<p class="small" style="margin-top:0">✅ ${esc(p.name)}'s phone is linked (since ${esc(fmtShort(dkey(new Date(p.phoneAt))))}). Send it again only if they got a new phone.</p>` : ''}
     <p class="small" style="margin-top:0">Opening this on ${esc(p.name)}'s phone makes it theirs: they can tick off their tasks (with a little sparkle ✨), grab extras, swap and shop. What they tick lands in your 📥 To review.</p>
     <input id="inv-link" readonly value="${esc(link)}" aria-label="Link">
     <div class="row gap wrap" style="margin-top:8px"><button class="btn pink" data-act="copyInvite">📋 Copy link</button>${navigator.share ? `<button class="btn" data-act="shareInvite" data-id="${p.id}">📤 Share…</button>` : ''}</div>
@@ -2027,6 +2050,8 @@ function tplModal(id, mode0) {
     <label class="f">How does it come up?</label><select id="tp-mode" data-change="tpMode">${opts(MODES, t.mode)}</select>
     <div class="grid2"><div><label class="f">Points <span id="tp-range" class="muted small">(${lo}–${hi})</span></label><input id="tp-pts" type="number" min="${lo}" max="${hi}" value="${t.pts}"></div>
     <div><label class="f">Room</label><input id="tp-cat" value="${esc(t.cat)}" list="cats" maxlength="24" placeholder="e.g. Kitchen"><datalist id="cats">${cats.map(c => `<option value="${esc(c)}">`).join('')}</datalist></div></div>
+    ${t.id ? '' : `<div id="tp-today-wrap" ${t.mode === 'draw' ? '' : 'hidden'}><label class="f">Put it on ${ui.date === todayKey() ? 'today\'s' : esc(fmtShort(ui.date)) + '\'s'} board too?</label>
+      <select id="tp-today"><option value="no">No, just add it to the list</option><option value="open">🫧 Yes, up for grabs</option>${activePeople().map(p => `<option value="${p.id}">${esc(p.emoji)} Yes, for ${esc(p.name)}</option>`).join('')}</select></div>`}
     <p class="small muted">Points: 1 = a couple of minutes · 2 = about 10 min · 3 = 20–30 min · 4 = long or gross · 5 = the hardest everyday jobs · ⭐ ${SPECIAL_MIN}–${SPECIAL_MAX} = big weekly or monthly jobs.</p>
     <div class="row gap wrap" style="margin-top:12px"><button class="btn big pink" data-act="saveTpl" data-id="${t.id}">Save</button>${t.id ? `<button class="btn danger" data-act="delTpl" data-id="${t.id}">Delete</button>` : ''}</div>`);
 }
@@ -2098,7 +2123,7 @@ function afterDone(t, k) {
 const ADMIN = new Set(['openDraw', 'openAssign', 'openAssignFor', 'asTo', 'asKind', 'asAdd', 'asDel', 'assignGo', 'toggleTask', 'claimTask', 'claimFor', 'taskMenu', 'moveTask', 'excuseTask', 'delTask', 'dayTaskPts', 'personDayMenu', 'toggleFree',
   'toggleSpecial', 'claimSpecial', 'claimSpecialFor', 'specialMenu', 'despawnSpecial', 'spawnSpecial', 'spawnSpecialGo', 'spawnCustom',
   'refundItem', 'addPerson', 'quickAdd', 'addPeopleSave', 'removePerson', 'undoRemove', 'deletePerson', 'deletePersonGo', 'editPerson', 'savePerson', 'restorePerson',
-  'adjustPerson', 'saveAdjust', 'badgePerson', 'saveBadge', 'delBadge', 'editTpl', 'saveTpl', 'delTpl', 'tplPts', 'editReward', 'saveReward', 'delReward', 'restockAll', 'saveRules',
+  'adjustPerson', 'saveAdjust', 'badgePerson', 'saveBadge', 'delBadge', 'editTpl', 'saveTpl', 'delTpl', 'tplPts', 'newTask', 'editReward', 'saveReward', 'delReward', 'restockAll', 'saveRules',
   'exportData', 'importData', 'resetAll', 'resetConfirm', 'restoreGo', 'setPin', 'clearPin', 'drawSpin', 'drawConfirm',
   'letGo', 'swapPick', 'swapGo', 'undoExchange', 'dailyDone', 'dailyDoneFor', 'drawCat', 'drawClear', 'undoTpl', 'spawnPer',
   'rvOk', 'rvReopen', 'rvAll', 'invite', 'copyInvite', 'shareInvite', 'saveInviteKey', 'clearInviteKey']);
@@ -2409,6 +2434,9 @@ const A = {
     log(p.id, `got a refund for “${i.name}” (+${i.cost || 0} pts)`, '↩️'); save(); toast(`Refunded ${i.cost || 0} pts`);
   },
 
+  newTask: () => tplModal('', 'draw'),
+  hidePhones: () => { store.setItem(LS_PHONEHINT, 'off'); render(); toast('Links are in ⚙️ Setup → ☁️ Sharing, anytime'); },
+
   /* look */
   theme: () => setTheme(isDark() ? 'light' : 'dark'),
   themeSet: d => setTheme(d.v),
@@ -2426,9 +2454,17 @@ const A = {
     if (pts !== raw) toast(isSpecialMode(mode) ? `⭐ Specials are ${lo}–${hi} pts, so it's ${pts}` : `Everyday tasks go up to ${hi} pts. Make it a ⭐ special for bigger jobs.`);
     const data = { name, pts, cat: val('tp-cat').trim() || 'Other', mode };
     let t = S.tasks.find(x => x.id === d.id);
+    const isNew = !t, now = $('#tp-today')?.value || 'no';
     if (t) Object.assign(t, data); else { t = { id: uid(), ...data }; S.tasks.push(t); }
     refreshInstances(t); ensureRecurring();
-    ui.setupOpen.tasks = true; ui.setupOpen['m-' + mode] = true; closeModal(); save();
+    let msg = isNew ? `“${name}” added ✓` : 'Saved ✓';
+    if (isNew && mode === 'draw' && now !== 'no' && activePeople().length) { // straight onto the board
+      const p = now === 'open' ? null : person(now);
+      getDay(ui.date).tasks.push(mkTask({ ...data, who: p ? p.id : null }));
+      log(p ? p.id : null, p ? `got “${name}” from the game master` : `“${name}” put up for grabs`, '✋');
+      msg = p ? `“${name}” added and given to ${p.name} ✋` : `“${name}” added and put up for grabs 🫧`;
+    }
+    ui.setupOpen.tasks = true; ui.setupOpen['m-' + mode] = true; closeModal(); save(); toast(msg);
   },
   delTpl: d => {
     const i = S.tasks.findIndex(t => t.id === d.id); if (i < 0) return;
@@ -2644,6 +2680,7 @@ const C = { // change handlers
   tpMode: el => {
     const [lo, hi] = ptsRange(el.value), pts = $('#tp-pts');
     pts.min = lo; pts.max = hi; pts.value = clamp(int(pts.value, lo), lo, hi); $('#tp-range').textContent = `(${lo}–${hi})`;
+    const w = $('#tp-today-wrap'); if (w) w.hidden = el.value !== 'draw';
   },
   rwKind: el => {
     const time = el.value === 'time'; $('#rw-time').hidden = !time;

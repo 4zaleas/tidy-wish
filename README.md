@@ -2,7 +2,7 @@
 
 A pastel chore lottery and points shop for a shared home, all in one file: `index.html`.
 
-- **Draw or assign tasks**: tick the chores for the day and spin the lottery (nobody gets more than 8 points of tasks a day; whatever doesn't fit goes to "Up for grabs"), or hand out tasks yourself with **✋ Assign tasks**. You can also add a task straight to Up for grabs.
+- **Draw or assign tasks**: tick the chores for the day and spin the lottery (nobody gets more than 8 points of tasks a day; whatever doesn't fit goes to "Up for grabs"), or hand out tasks yourself with **✋ Assign tasks**. You can also add a task straight to Up for grabs. **＋ New task** (on Today, and at the top of Setup) adds a task to the list and can put it on the board right away.
 - **Tasks by room**: kitchen, dining room, living room, bedroom, study room, library, bathroom, hallway, plus laundry, errands and 📋 inventory checks (fridge, freezer, pantry, bathroom supplies, cleaning products and more, 2 points each). Everyday tasks are worth 1–5 points.
 - **🔁 Every-day tasks**: routine jobs like feeding the cats or watering the plants aren't in the lottery. They show up every day for whoever does them, 1 point each.
 - **⭐ Special tasks**: big jobs worth 6–8 points, up for grabs on top of the daily 8. Each one comes back every week or every month (or only when you put it up).
@@ -42,7 +42,7 @@ Keep the token to yourself: anyone with it could change the scores. If it leaks,
 
 ## Housemates on their own phones
 
-In **⚙️ Setup → Housemates**, tap 🔗 next to a name to get that person's own link. Send it to them privately (a direct message, not a group chat).
+Once you're connected, your **Today** screen shows a 📱 card with a **📨 Send link** button for each housemate (the same links are in **⚙️ Setup → ☁️ Sharing**, or tap 🔗 next to a name). Send each link to that person privately (a direct message, not a group chat). A ✅ shows up next to their name once their phone is linked.
 When they open it, the game knows who they are. They can tick their tasks, grab extras, swap, do challenges and buy rewards. They don't need a GitHub account.
 Their phones only write their actions to `inbox.json`. Your device checks it every minute while the game is open, adds them to the game, and puts the ticks in your review queue.
 

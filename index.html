@@ -415,103 +415,108 @@ const DEFAULT_TASKS = [
   ['Kitchen', 'Defrost the freezer', 6, 'manual'], ['Bedroom', 'Wash the duvets & pillows', 6, 'manual'],
 ];
 // Prices: things that cost money cost more, doing it with someone costs more than alone,
-// and free time is 5 pts + 1 pt for every 3 minutes (1 hour = 25).
+// and free time is 10 pts + 1 pt for every 3 minutes, rounded to 5 (1 hour = 30).
 // [emoji, name, price, limit, resets, valid for, kind, minutes, shared by the whole house]
 // Every limit counts for each person, so nobody takes unlimited naps and nobody uses up someone else's.
-// A typical day of chores is ~15 pts, a week ~100.
+// A typical day of chores is ~15 pts, a week ~100. Small treats cost about a day of chores, outings 2–4 weeks,
+// a free day about 5 weeks and the trips 1½–2 months.
 const DEFAULT_REWARDS = [
-  ["🎵", "Pick the house music today", 5, null, "none", "7d"],
-  ["👀", "Ask someone to watch a video of your choice (under 15 min)", 8, null, "none", "7d"],
-  ["☕", "Someone makes you a tea or coffee", 8, null, "none", "7d"],
-  ["⏱️", "15 minutes of free time", 10, 4, "week", "7d", "time", 15],
-  ["😴", "Power nap (15–20 minutes)", 10, 3, "week", "7d"],
-  ["🍫", "A snack from the snack bag", 10, 2, "week", "7d"],
-  ["🌅", "Go for a walk on your own (15 minutes)", 10, 3, "week", "7d"],
-  ["🍵", "Try a fancy tea", 12, 1, "week", "7d"],
-  ["⏱️", "30 minutes of free time", 15, 3, "week", "7d", "time", 30],
-  ["📺", "Watch a video of your choice under 30 min (group activity)", 15, 2, "week", "7d"],
-  ["🛁", "Long hot bath or shower, nobody rushes you", 15, 2, "week", "7d"],
-  ["🎨", "Creative hour: draw, journal, build, anything", 20, 2, "week", "7d"],
-  ["🍵", "Try a fancy tea with someone", 20, 1, "week", "7d"],
-  ["📡", "The TV remote is yours for the evening", 22, 1, "week", "7d"],
-  ["🍲", "You pick what we have for dinner", 22, 1, "week", "7d"],
-  ["⏱️", "1 hour of free time", 25, 2, "week", "7d", "time", 60],
-  ["📱", "1 hour to scroll and do nothing", 25, 2, "week", "7d"],
-  ["🎮", "1 hour of gaming, no interruptions", 25, 2, "week", "7d"],
-  ["📺", "Watch 2 episodes of a series you like (alone)", 25, 2, "week", "7d"],
-  ["🥤", "Buy a soda of your choice", 25, 1, "week", "7d"],
-  ["🍿", "You pick the snacks for movie evening", 25, 1, "week", "7d"],
-  ["🍿", "You pick the snacks for game evening", 25, 1, "week", "7d"],
-  ["🍿", "You pick the snacks for board game evening", 25, 1, "week", "7d"],
-  ["🚶", "Go for a walk and take someone with you", 28, 2, "week", "7d"],
-  ["📖", "An hour and a half just to read", 30, 2, "week", "7d"],
-  ["✂️", "Creative hour with someone: crafting, colouring, building", 30, 2, "week", "7d"],
-  ["🎬", "You pick the movie for movie evening", 30, 1, "week", "7d"],
-  ["🕹️", "You pick the game for game evening", 30, 1, "week", "7d"],
-  ["🎲", "You pick the board game for board game evening", 30, 1, "week", "7d"],
-  ["💤", "An hour and a half to take a nap", 35, 1, "week", "7d"],
-  ["🎮", "1 hour of gaming with someone", 35, 2, "week", "7d"],
-  ["📺", "Watch 2 episodes of a series together with someone", 35, 2, "week", "7d"],
-  ["🥘", "You pick what we eat this Sunday", 35, 1, "week", "7d"],
-  ["🛒", "A new snack bought for you (not from the bag)", 35, 1, "week", "7d"],
-  ["🧖", "Self-care evening: masks, candles, cozy times", 40, 1, "week", "7d"],
-  ["🎨", "Two hours of creative time", 40, 1, "week", "7d"],
-  ["🍳", "Someone makes you breakfast", 40, 1, "week", "7d"],
-  ["🚿", "Bathroom priority for a day", 40, 2, "month", "7d"],
-  ["🛋️", "Sofa nap: 2 hours", 45, 1, "week", "7d"],
-  ["⏱️", "2 hours of free time", 45, 1, "week", "7d", "time", 120],
-  ["🛌", "Oversleep on Saturday", 45, 2, "month", "7d"],
-  ["💤", "Oversleep on Sunday", 45, 2, "month", "7d"],
-  ["🍦", "Ice cream treat, any flavour", 50, 1, "week", "7d"],
-  ["🎨", "Two hours of creative time with someone", 60, 1, "week", "7d"],
-  ["💆", "Self-care evening with someone: masks, candles, crafts", 60, 1, "week", "7d"],
-  ["⏱️", "3 hours of free time", 65, 1, "week", "7d", "time", 180],
-  ["🛁", "Bath day: someone else prepares you a bath", 65, 2, "month", "7d"],
-  ["🍿", "You plan the whole movie evening: movie, snacks and time", 70, 1, "week", "14d"],
-  ["🕹️", "You plan the whole game evening: game, snacks and time", 70, 1, "week", "14d"],
-  ["🎲", "You plan the whole board game evening: game, snacks and time", 70, 1, "week", "14d"],
-  ["📊", "PowerPoint evening (or a theme of your choice), as a group", 70, 1, "month", "14d"],
+  ["🎵", "Pick the house music today", 10, 3, "week", "7d"],
+  ["👀", "Ask someone to watch a video of your choice (under 15 min)", 12, 3, "week", "7d"],
+  ["☕", "Someone makes you a tea or coffee", 12, 3, "week", "7d"],
+  ["⏱️", "15 minutes of free time", 15, 4, "week", "7d", "time", 15],
+  ["😴", "Power nap (15–20 minutes)", 15, 3, "week", "7d"],
+  ["🍫", "A snack from the snack bag", 15, 2, "week", "7d"],
+  ["🌅", "Go for a walk on your own (15 minutes)", 15, 3, "week", "7d"],
+  ["🍵", "Try a fancy tea", 18, 1, "week", "7d"],
+  ["⏱️", "30 minutes of free time", 20, 3, "week", "7d", "time", 30],
+  ["📺", "Watch a video of your choice under 30 min (group activity)", 20, 2, "week", "7d"],
+  ["🛁", "Long hot bath or shower, nobody rushes you", 20, 2, "week", "7d"],
+  ["🎨", "Creative hour: draw, journal, build, anything", 25, 2, "week", "7d"],
+  ["🍵", "Try a fancy tea with someone", 25, 1, "week", "7d"],
+  ["📡", "The TV remote is yours for the evening", 28, 1, "week", "7d"],
+  ["🍲", "You pick what we have for dinner", 28, 1, "week", "7d"],
+  ["⏱️", "1 hour of free time", 30, 2, "week", "7d", "time", 60],
+  ["📱", "1 hour to scroll and do nothing", 30, 2, "week", "7d"],
+  ["🎮", "1 hour of gaming, no interruptions", 30, 2, "week", "7d"],
+  ["📺", "Watch 2 episodes of a series you like (alone)", 30, 2, "week", "7d"],
+  ["🥤", "Buy a soda of your choice", 30, 1, "week", "7d"],
+  ["🍿", "You pick the snacks for movie evening", 30, 1, "week", "7d"],
+  ["🍿", "You pick the snacks for game evening", 30, 1, "week", "7d"],
+  ["🍿", "You pick the snacks for board game evening", 30, 1, "week", "7d"],
+  ["🚶", "Go for a walk and take someone with you", 35, 2, "week", "7d"],
+  ["📖", "An hour and a half just to read", 40, 2, "week", "7d"],
+  ["✂️", "Creative hour with someone: crafting, colouring, building", 35, 2, "week", "7d"],
+  ["🎬", "You pick the movie for movie evening", 35, 1, "week", "7d"],
+  ["🕹️", "You pick the game for game evening", 35, 1, "week", "7d"],
+  ["🎲", "You pick the board game for board game evening", 35, 1, "week", "7d"],
+  ["💤", "An hour and a half to take a nap", 40, 1, "week", "7d"],
+  ["🎮", "1 hour of gaming with someone", 40, 2, "week", "7d"],
+  ["📺", "Watch 2 episodes of a series together with someone", 40, 2, "week", "7d"],
+  ["🥘", "You pick what we eat this Sunday", 40, 1, "week", "7d"],
+  ["🛒", "A new snack bought for you (not from the bag)", 40, 1, "week", "7d"],
+  ["🧖", "Self-care evening: masks, candles, cozy times", 45, 1, "week", "7d"],
+  ["🎨", "Two hours of creative time", 50, 1, "week", "7d"],
+  ["🍳", "Someone makes you breakfast", 45, 1, "week", "7d"],
+  ["🚿", "Bathroom priority for a day", 45, 2, "month", "7d"],
+  ["🛋️", "Sofa nap: 2 hours", 50, 1, "week", "7d"],
+  ["⏱️", "2 hours of free time", 50, 1, "week", "7d", "time", 120],
+  ["🛌", "Oversleep on Saturday", 50, 2, "month", "7d"],
+  ["💤", "Oversleep on Sunday", 50, 2, "month", "7d"],
+  ["🍦", "Ice cream treat, any flavour", 55, 1, "week", "7d"],
+  ["🎨", "Two hours of creative time with someone", 65, 1, "week", "7d"],
+  ["💆", "Self-care evening with someone: masks, candles, crafts", 65, 1, "week", "7d"],
+  ["⏱️", "3 hours of free time", 70, 1, "week", "7d", "time", 180],
+  ["🛁", "Bath day: someone else prepares you a bath", 70, 2, "month", "7d"],
+  ["🍿", "You plan the whole movie evening: movie, snacks and time", 75, 1, "week", "14d"],
+  ["🕹️", "You plan the whole game evening: game, snacks and time", 75, 1, "week", "14d"],
+  ["🎲", "You plan the whole board game evening: game, snacks and time", 75, 1, "week", "14d"],
+  ["📊", "PowerPoint evening (or a theme of your choice), as a group", 75, 1, "month", "14d"],
   ["🧋", "Bubble tea or a fancy drink", 75, 2, "month", "14d"],
-  ["⏱️", "4 hours of free time", 85, 2, "month", "14d", "time", 240],
+  ["⏱️", "4 hours of free time", 90, 2, "month", "14d", "time", 240],
   ["🍪", "Someone bakes something for you (you pick)", 90, 1, "month", "14d"],
   ["🧰", "Buy something useful", 90, 1, "month", "14d"],
   ["🍕", "Pizza night, or a whole pizza just for you", 110, 1, "month", "14d"],
   ["🦄", "Buy something useless, just because", 120, 1, "month", "14d"],
-  ["🧁", "Macarons!", 130, 1, "month", "14d"],
-  ["🧋", "Bubble tea for you and someone else", 140, 1, "month", "14d"],
-  ["🕊️", "\"Don't get mad at me\" coupon", 150, 1, "month", "week"],
-  ["🐉", "Roleplay or Dungeons & Dragons day", 180, 1, "month", "30d"],
-  ["🧺", "Picnic day", 200, 1, "month", "30d"],
-  ["☕", "Coffee shop outing", 220, 1, "month", "30d"],
-  ["🏛️", "Museum or bookshop visit with someone", 250, 1, "month", "30d"],
-  ["🥞", "Brunch outing", 260, 1, "month", "30d"],
-  ["🧺", "Group picnic", 300, 1, "month", "30d"],
-  ["👕", "Buy a new piece of clothing", 320, 1, "month", "30d"],
-  ["🎟️", "Cinema outing", 320, 1, "month", "30d"],
-  ["🎳", "Bowling or arcade outing", 320, 1, "month", "30d"],
-  ["🍽️", "Dinner outing", 380, 1, "month", "30d"],
-  ["☕", "Group coffee shop day", 400, 1, "month", "30d"],
-  ["🎁", "You get a present!", 400, 1, "month", "30d"],
-  ["🎊", "Host a celebration", 450, 1, "month", "30d"],
-  ["🍽️", "Group dinner outing", 600, 1, "month", "30d"],
-  ["🎒", "Free day out: no tasks, go out for the day (pick a day this week)", 800, 1, "month", "week", "freeday"],
-  ["🚗", "A trip somewhere in the country with someone", 900, 1, "month", "30d"],
-  ["🌴", "Free day: no tasks on a day you pick (this week)", 1000, 1, "month", "week", "freeday"],
+  ["🧁", "Macarons!", 125, 1, "month", "14d"],
+  ["🧋", "Bubble tea for you and someone else", 130, 1, "month", "14d"],
+  ["🕊️", "\"Don't get mad at me\" coupon", 140, 1, "month", "week"],
+  ["🐉", "Roleplay or Dungeons & Dragons day", 160, 1, "month", "30d"],
+  ["🧺", "Picnic day", 175, 1, "month", "30d"],
+  ["☕", "Coffee shop outing", 190, 1, "month", "30d"],
+  ["🏛️", "Museum or bookshop visit with someone", 210, 1, "month", "30d"],
+  ["🥞", "Brunch outing", 220, 1, "month", "30d"],
+  ["🧺", "Group picnic", 240, 1, "month", "30d"],
+  ["👕", "Buy a new piece of clothing", 260, 1, "month", "30d"],
+  ["🎟️", "Cinema outing", 260, 1, "month", "30d"],
+  ["🎳", "Bowling or arcade outing", 260, 1, "month", "30d"],
+  ["🍽️", "Dinner outing", 300, 1, "month", "30d"],
+  ["☕", "Group coffee shop day", 320, 1, "month", "30d"],
+  ["🎁", "You get a present!", 320, 1, "month", "30d"],
+  ["🎊", "Host a celebration", 350, 1, "month", "30d"],
+  ["🍽️", "Group dinner outing", 450, 1, "month", "30d"],
+  ["🎒", "Free day out: no tasks, go out for the day (pick a day this week)", 500, 1, "month", "week", "freeday"],
+  ["🚗", "Day trip somewhere in the country with someone", 650, 1, "month", "30d"],
+  ["🌴", "Free day: no tasks on a day you pick (this week)", 550, 1, "month", "week", "freeday"],
   // added in v9
-  ["🤸", "Exercise with someone for 15 minutes", 8, 3, "week", "7d"],
-  ["🏃", "Exercise with someone for 30 minutes", 12, 3, "week", "7d"],
-  ["🧩", "Solve a puzzle, alone or together", 20, 2, "week", "7d"],
-  ["🖍️", "Colour something together with someone (half each)", 25, 2, "week", "7d"],
-  ["🍝", "Cook a meal together with someone", 25, 1, "week", "7d"],
-  ["🎞️", "We all watch a documentary of your choice", 30, 1, "week", "7d"],
-  ["🥐", "Bake something together with someone", 35, 2, "month", "14d"],
-  ["💌", "Ask someone to write you a heartfelt letter", 40, 2, "month", "14d"],
-  ["🍓", "Smoothies for everyone, and you pick the flavours", 45, 1, "week", "7d"],
-  ["🌈", "Clay or play dough, for you or for someone else", 50, 1, "month", "14d"],
-  ["🍪", "Cookie swap: you bake some cookies, and someone bakes some for you!", 60, 2, "month", "14d"],
+  ["🤸", "Exercise with someone for 15 minutes", 12, 3, "week", "7d"],
+  ["🏃", "Exercise with someone for 30 minutes", 18, 3, "week", "7d"],
+  ["🧩", "Solve a puzzle, alone or together", 25, 2, "week", "7d"],
+  ["🖍️", "Colour something together with someone (half each)", 30, 2, "week", "7d"],
+  ["🍝", "Cook a meal together with someone", 30, 1, "week", "7d"],
+  ["🎞️", "We all watch a documentary of your choice", 35, 1, "week", "7d"],
+  ["🥐", "Bake something together with someone", 40, 2, "month", "14d"],
+  ["💌", "Ask someone to write you a heartfelt letter", 45, 2, "month", "14d"],
+  ["🍓", "Smoothies for everyone, and you pick the flavours", 50, 1, "week", "7d"],
+  ["🌈", "Clay or play dough, for you or for someone else", 55, 1, "month", "14d"],
+  ["🍪", "Cookie swap: you bake some cookies, and someone bakes some for you!", 65, 2, "month", "14d"],
   ["⏰", "You pick what time the whole house wakes up, on a day of your choice", 100, 1, "month", "30d"],
-  ["🏰", "Build a blanket fort and throw a pyjama party!", 250, 1, "month", "30d"],
-  ["🌼", "A trip with someone to pick flowers, mushrooms or seashells", 300, 1, "month", "30d"],
+  ["🏰", "Build a blanket fort and throw a pyjama party!", 210, 1, "month", "30d"],
+  ["🌼", "A trip with someone to pick flowers, mushrooms or seashells", 240, 1, "month", "30d"],
+  // added in v10
+  ["🍔", "Fast food just for you: McDonald's, Burger King, KFC, Domino's or a Starbucks run", 60, 1, "week", "7d"],
+  ["🍟", "Group fast food dinner (McDonald's, Burger King, KFC, Domino's…)", 220, 1, "month", "30d"],
+  ["🏕️", "Two-day trip somewhere in the country with someone (one night away)", 900, 1, "month", "never"],
 ];
 // Names from the first (gacha) version, so an upgrade can tell starter content from things the house added.
 const V1_TASKS = ['Wash the dishes', 'Dry & put away the dishes', 'Wipe counters & stove', 'Clean the microwave', 'Clean out the fridge', 'Cook lunch', 'Cook dinner', 'Take out trash & recycling', 'Clean the tub', 'Clean the shower head', 'Clean the toilet', 'Clean the sink & mirror', 'Mop the bathroom floor', 'Laundry: wash & hang one load', 'Fold & put away laundry', 'Change the bed sheets', 'Iron clothes', 'Mop the floor of ONE room', 'Vacuum / sweep ONE room', 'Dust ONE room', 'Tidy the living room', 'Clean the windows of ONE room', 'Water the plants', 'Grocery run', 'Restock the snack bag'];
@@ -605,7 +610,7 @@ const mkReward = ([emoji, name, cost, stock, refill, expiry, kind = 'normal', mi
   ({ id: uid(), emoji, name, cost, stock, refill, expiry, kind, ...(mins ? { mins } : {}), ...(stock != null && !house ? { each: true } : {}), on: true, left: stock, period: null });
 function defaultState() {
   return {
-    v: 9, updatedAt: 0, settings: defaultSettings(), people: [],
+    v: 10, updatedAt: 0, settings: defaultSettings(), people: [],
     tasks: DEFAULT_TASKS.map(([cat, name, pts, mode = 'draw']) => ({ id: uid(), cat, name, pts, mode })),
     rewards: DEFAULT_REWARDS.map(mkReward),
     days: {}, specials: [], spawnLog: {}, drawPicks: [], requests: [], processed: [], items: [], log: [],
@@ -631,6 +636,7 @@ function migrate(d) {
   if (v < 7) upgradeToV7(s);
   if (v < 8) upgradeToV8(s);
   if (v < 9) upgradeToV9(s);
+  if (v < 10) upgradeToV10(s);
   return s;
 }
 // Version 1 was a gacha. Bring in the priced shop,
@@ -682,6 +688,116 @@ function upgradeToV4(s, b) {
 // v7: fair limits in the shop. Rewards get a limit for each person (unlimited naps are over), shared evenings and
 // group outings stay one for the whole house, and prices are balanced (free time costs a bit more).
 // Matched by name; rewards you made yourself are left alone.
+// v10: prices levelled out. Cheap rewards cost about a day of chores, the big ones dropped so they're reachable
+// (free day 1000 → 550). Every reward has a limit now (no limit → 1 a week each, tea/coffee and videos 3 a week).
+// The trip is now a day trip, next to a new two-day trip, and fast food arrives.
+// [name, old price, new price]: a price only changes if it's still the old one, so prices you set yourself stay.
+const V10_PRICES = [
+  ["Pick the house music today", 5, 10],
+  ["Ask someone to watch a video of your choice (under 15 min)", 8, 12],
+  ["Someone makes you a tea or coffee", 8, 12],
+  ["15 minutes of free time", 10, 15],
+  ["Power nap (15–20 minutes)", 10, 15],
+  ["A snack from the snack bag", 10, 15],
+  ["Go for a walk on your own (15 minutes)", 10, 15],
+  ["Try a fancy tea", 12, 18],
+  ["30 minutes of free time", 15, 20],
+  ["Watch a video of your choice under 30 min (group activity)", 15, 20],
+  ["Long hot bath or shower, nobody rushes you", 15, 20],
+  ["Creative hour: draw, journal, build, anything", 20, 25],
+  ["Try a fancy tea with someone", 20, 25],
+  ["The TV remote is yours for the evening", 22, 28],
+  ["You pick what we have for dinner", 22, 28],
+  ["1 hour of free time", 25, 30],
+  ["1 hour to scroll and do nothing", 25, 30],
+  ["1 hour of gaming, no interruptions", 25, 30],
+  ["Watch 2 episodes of a series you like (alone)", 25, 30],
+  ["Buy a soda of your choice", 25, 30],
+  ["You pick the snacks for movie evening", 25, 30],
+  ["You pick the snacks for game evening", 25, 30],
+  ["You pick the snacks for board game evening", 25, 30],
+  ["Go for a walk and take someone with you", 28, 35],
+  ["An hour and a half just to read", 30, 40],
+  ["Creative hour with someone: crafting, colouring, building", 30, 35],
+  ["You pick the movie for movie evening", 30, 35],
+  ["You pick the game for game evening", 30, 35],
+  ["You pick the board game for board game evening", 30, 35],
+  ["An hour and a half to take a nap", 35, 40],
+  ["1 hour of gaming with someone", 35, 40],
+  ["Watch 2 episodes of a series together with someone", 35, 40],
+  ["You pick what we eat this Sunday", 35, 40],
+  ["A new snack bought for you (not from the bag)", 35, 40],
+  ["Self-care evening: masks, candles, cozy times", 40, 45],
+  ["Two hours of creative time", 40, 50],
+  ["Someone makes you breakfast", 40, 45],
+  ["Bathroom priority for a day", 40, 45],
+  ["Sofa nap: 2 hours", 45, 50],
+  ["2 hours of free time", 45, 50],
+  ["Oversleep on Saturday", 45, 50],
+  ["Oversleep on Sunday", 45, 50],
+  ["Ice cream treat, any flavour", 50, 55],
+  ["Two hours of creative time with someone", 60, 65],
+  ["Self-care evening with someone: masks, candles, crafts", 60, 65],
+  ["3 hours of free time", 65, 70],
+  ["Bath day: someone else prepares you a bath", 65, 70],
+  ["You plan the whole movie evening: movie, snacks and time", 70, 75],
+  ["You plan the whole game evening: game, snacks and time", 70, 75],
+  ["You plan the whole board game evening: game, snacks and time", 70, 75],
+  ["PowerPoint evening (or a theme of your choice), as a group", 70, 75],
+  ["Bubble tea or a fancy drink", 75, 75],
+  ["4 hours of free time", 85, 90],
+  ["Someone bakes something for you (you pick)", 90, 90],
+  ["Buy something useful", 90, 90],
+  ["Pizza night, or a whole pizza just for you", 110, 110],
+  ["Buy something useless, just because", 120, 120],
+  ["Macarons!", 130, 125],
+  ["Bubble tea for you and someone else", 140, 130],
+  ["\"Don't get mad at me\" coupon", 150, 140],
+  ["Roleplay or Dungeons & Dragons day", 180, 160],
+  ["Picnic day", 200, 175],
+  ["Coffee shop outing", 220, 190],
+  ["Museum or bookshop visit with someone", 250, 210],
+  ["Brunch outing", 260, 220],
+  ["Group picnic", 300, 240],
+  ["Buy a new piece of clothing", 320, 260],
+  ["Cinema outing", 320, 260],
+  ["Bowling or arcade outing", 320, 260],
+  ["Dinner outing", 380, 300],
+  ["Group coffee shop day", 400, 320],
+  ["You get a present!", 400, 320],
+  ["Host a celebration", 450, 350],
+  ["Group dinner outing", 600, 450],
+  ["Free day out: no tasks, go out for the day (pick a day this week)", 800, 500],
+  ["Day trip somewhere in the country with someone", 900, 650],
+  ["Free day: no tasks on a day you pick (this week)", 1000, 550],
+  ["Exercise with someone for 15 minutes", 8, 12],
+  ["Exercise with someone for 30 minutes", 12, 18],
+  ["Solve a puzzle, alone or together", 20, 25],
+  ["Colour something together with someone (half each)", 25, 30],
+  ["Cook a meal together with someone", 25, 30],
+  ["We all watch a documentary of your choice", 30, 35],
+  ["Bake something together with someone", 35, 40],
+  ["Ask someone to write you a heartfelt letter", 40, 45],
+  ["Smoothies for everyone, and you pick the flavours", 45, 50],
+  ["Clay or play dough, for you or for someone else", 50, 55],
+  ["Cookie swap: you bake some cookies, and someone bakes some for you!", 60, 65],
+  ["You pick what time the whole house wakes up, on a day of your choice", 100, 100],
+  ["Build a blanket fort and throw a pyjama party!", 250, 210],
+  ["A trip with someone to pick flowers, mushrooms or seashells", 300, 240],
+  ["Pick the house music for a day", 5, 10],
+];
+const V10_LIMITS = { 'Pick the house music today': 3, 'Pick the house music for a day': 3, 'Ask someone to watch a video of your choice (under 15 min)': 3, 'Someone makes you a tea or coffee': 3 };
+const V10_REWARDS = ["Fast food just for you: McDonald's, Burger King, KFC, Domino's or a Starbucks run", "Group fast food dinner (McDonald's, Burger King, KFC, Domino's…)", 'Two-day trip somewhere in the country with someone (one night away)'];
+function upgradeToV10(s) { // (runs before unlimited() is defined, so it checks the stock itself)
+  const price = new Map(V10_PRICES.map(([n, a, b]) => [n, [a, b]]));
+  for (const r of s.rewards) {
+    if (r.name === 'A trip somewhere in the country with someone') r.name = 'Day trip somewhere in the country with someone';
+    const pr = price.get(r.name); if (pr && r.cost === pr[0]) r.cost = pr[1];
+    if (r.stock == null || r.stock === '') { r.stock = V10_LIMITS[r.name] || 1; if (r.refill === 'none') r.refill = 'week'; r.each = true; r.left = r.stock; r.period = null; }
+  }
+  for (const a of DEFAULT_REWARDS) if (V10_REWARDS.includes(a[1]) && !s.rewards.some(r => r.name === a[1])) s.rewards.push(mkReward(a));
+  s.v = 10;
+}
 // v9: 14 new rewards (documentary night, heartfelt letter, blanket fort…), unless a reward with that name is there already.
 const V9_REWARDS = ['Exercise with someone for 15 minutes', 'Exercise with someone for 30 minutes', 'Solve a puzzle, alone or together',
   'Colour something together with someone (half each)', 'Cook a meal together with someone', 'Bake something together with someone', 'We all watch a documentary of your choice', 'Ask someone to write you a heartfelt letter',
@@ -2296,19 +2412,19 @@ function tplModal(id, mode0) {
     <p class="small muted">Points: 1 = a couple of minutes · 2 = about 10 min · 3 = 20–30 min · 4 = long or gross · 5 = the hardest everyday jobs · ⭐ ${SPECIAL_MIN}–${SPECIAL_MAX} = big weekly or monthly jobs.</p>
     <div class="row gap wrap" style="margin-top:12px"><button class="btn big pink" data-act="saveTpl" data-id="${t.id}">Save</button>${t.id ? `<button class="btn danger" data-act="delTpl" data-id="${t.id}">Delete</button>` : ''}</div>`);
 }
-// Free time costs a bit more than the chores take, since there's free time anyway: 1 hour = 25 pts.
-const freeTimePrice = m => Math.round(5 + m / 3);
+// Free time costs a bit more than the chores take, since there's free time anyway: 1 hour = 30 pts.
+const freeTimePrice = m => Math.max(5, Math.round((10 + m / 3) / 5) * 5);
 const fmtMins = m => m < 60 ? `${m} minutes` : m % 60 === 0 ? `${m / 60} hour${m === 60 ? '' : 's'}` : m % 60 === 30 ? `${Math.floor(m / 60)}½ hours` : `${Math.floor(m / 60)} h ${m % 60} min`;
 function rewardModal(id) {
-  const r = S.rewards.find(x => x.id === id) || { id: '', emoji: '🎁', name: '', cost: 20, stock: null, refill: 'none', expiry: '7d', kind: 'normal', on: true };
+  const r = S.rewards.find(x => x.id === id) || { id: '', emoji: '🎁', name: '', cost: 30, stock: 1, refill: 'week', each: true, expiry: '7d', kind: 'normal', on: true }; // new rewards start limited: 1 a week each
   openModal(`${sheetHead(r.id ? 'Edit reward' : 'New reward')}
     <label class="f">Type</label><select id="rw-k" data-change="rwKind">${opts(KINDS, r.kind)}</select>
     <div id="rw-time" ${r.kind === 'time' ? '' : 'hidden'}><label class="f">How many minutes?</label>
-      <div class="row gap"><input id="rw-m" type="number" min="5" step="5" value="${r.mins || 30}" data-input="rwMins" style="width:110px"><span class="small muted">The name and price fill in for you (5 pts + 1 pt for every 3 minutes). Change them if you like.</span></div></div>
+      <div class="row gap"><input id="rw-m" type="number" min="5" step="5" value="${r.mins || 30}" data-input="rwMins" style="width:110px"><span class="small muted">The name and price fill in for you (10 pts + 1 pt for every 3 minutes). Change them if you like.</span></div></div>
     <div class="row gap"><div style="width:80px"><label class="f">Emoji</label><input id="rw-e" value="${esc(r.emoji)}" maxlength="4"></div><div class="grow"><label class="f">Reward</label><input id="rw-n" value="${esc(r.name)}" maxlength="80" placeholder="e.g. Pick the weekend activity"></div></div>
     <div class="grid2">
       <div><label class="f">Price (points)</label><input id="rw-c" type="number" min="1" value="${r.cost}" data-input="rwTouch"><span id="rw-eff" class="small muted">${esc(effortText(r.cost))}</span></div>
-      <div><label class="f">Limit <span class="muted small">(empty = no limit)</span></label><input id="rw-s" type="number" min="0" value="${unlimited(r) ? '' : r.stock}"></div>
+      <div><label class="f">Limit <span class="muted small">(empty = no limit, not recommended)</span></label><input id="rw-s" type="number" min="0" value="${unlimited(r) ? '' : r.stock}"></div>
       <div><label class="f">The limit is for</label><select id="rw-each"><option value="1" ${r.each || !r.id || unlimited(r) ? 'selected' : ''}>👤 Each person</option><option value="" ${r.each || !r.id || unlimited(r) ? '' : 'selected'}>🏠 The whole house (shared)</option></select></div>
       <div><label class="f">Limit resets</label><select id="rw-rf">${opts(REFILL, r.refill)}</select></div>
       <div><label class="f">Valid for</label><select id="rw-x">${opts(EXPIRY, r.expiry)}</select></div>
@@ -2972,7 +3088,7 @@ const I = { // input handlers
     const link = $('#gh-token-link'); if (link) link.href = tokenUrl(val('gh-owner').trim(), val('gh-repo').trim());
     const nm = $('#gh-repo-name'); if (nm) nm.textContent = val('gh-repo').trim() || 'your repo';
   },
-  // Free-time rewards: fill in the name and a price (5 pts + 1 pt for every 3 minutes) unless they were typed by hand.
+  // Free-time rewards: fill in the name and a price (10 pts + 1 pt for every 3 minutes, rounded to 5) unless they were typed by hand.
   rwMins: () => {
     const m = clamp(int(val('rw-m'), 30), 1, 1440), n = $('#rw-n'), c = $('#rw-c');
     if (!n.value.trim() || / of free time$/.test(n.value)) n.value = `${fmtMins(m)} of free time`;

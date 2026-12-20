@@ -550,7 +550,7 @@ const BADGES = [
   { e: '🧹', n: 'Clean machine', d: '50 tasks done', t: s => s.done >= 50 },
   { e: '🏰', n: 'Castle keeper', d: '100 tasks done', t: s => s.done >= 100 },
   { e: '🌟', n: 'Legend', d: '250 tasks done', t: s => s.done >= 250 },
-  { e: '💯', n: 'Perfect day', d: 'Finish 100% of your assigned tasks in a day', t: s => s.perfectDays >= 1 },
+  { e: '💯', n: 'Perfect day', d: 'Finish 100% of your assigned tasks in a day (excused ones count)', t: s => s.perfectDays >= 1 },
   { e: '🔥', n: 'On a roll', d: '3 good days in a row', t: s => s.bestStreak >= 3 },
   { e: '🌈', n: 'Unstoppable', d: '7 good days in a row', t: s => s.bestStreak >= 7 },
   { e: '🏆', n: 'Two-week streak', d: '14 good days in a row', t: s => s.bestStreak >= 14 },
@@ -982,11 +982,13 @@ const colorPicker = (id, cur) => `<div class="swatches" id="${id}">${PERSON_COLO
 function dayInfo(pid, k) {
   const day = S.days[k]; if (!day || day.noLock) return null; // 🔓 the game master switched the lock off for that day
   if (day.free?.[pid]) return { free: true, good: true, pct: 100, done: 0, total: 0 };
-  const auto = day.tasks.filter(t => t.who === pid && t.kind === 'auto' && t.status !== 'excused');
-  if (!auto.length) return null;
+  const assigned = day.tasks.filter(t => t.who === pid && t.kind === 'auto'), auto = assigned.filter(t => t.status !== 'excused');
+  if (!assigned.length) return null;
+  if (!auto.length) return { good: true, pct: 100, done: 0, total: 0, excused: true }; // every task excused: a perfect day anyway 💯
   const done = auto.filter(t => t.status === 'done').length, pct = done / auto.length * 100;
   return { good: pct >= S.settings.goodPct, pct, done, total: auto.length };
 }
+const perfectDay = (pid, k) => { const di = dayInfo(pid, k); return !!di && !di.free && di.done === di.total; };
 // The shop closes for someone for lockDays days after a day where they did less than goodPct % of their
 // assigned tasks. Tasks waiting for review count as done. Days with no assigned tasks (or a free day) never close it.
 function gateInfo(pid, k = todayKey()) {
@@ -1818,7 +1820,8 @@ function personDayCard(p, day, k) {
   const counted = auto.filter(t => t.status !== 'excused');
   const doneN = counted.filter(t => t.status === 'done').length;
   const load = sum(auto, t => t.pts), picked = sum(extra.filter(t => t.src === 'list'), t => t.pts);
-  const pct = counted.length ? Math.round(doneN / counted.length * 100) : 0;
+  const allExcused = auto.length > 0 && !counted.length; // every task excused: counts as a perfect day
+  const pct = counted.length ? Math.round(doneN / counted.length * 100) : allExcused ? 100 : 0;
   const all = dayTaskList(k).filter(t => t.who === p.id && t.status === 'done');
   const earned = sum(all, t => t.pts) + sum(paidCh(day.ch?.[p.id]), c => c.pts || 0);
   const pend = [...day.tasks, ...S.specials.filter(s => s.doneDay === k)].filter(t => t.who === p.id && t.status === 'done' && t.review === 'pending');
@@ -1827,13 +1830,13 @@ function personDayCard(p, day, k) {
   const sps = S.specials.filter(s => s.who === p.id && (s.status === 'done' ? s.doneDay === k : s.from <= k && s.to >= k));
   const routine = day.tasks.filter(t => t.who === p.id && t.src === 'daily');
   const free = day.free?.[p.id], you = isPlayer() && p.id === me();
-  const good = counted.length && pct >= st.goodPct;
+  const good = (counted.length || allExcused) && pct >= st.goodPct;
   return `<section class="card person ${you ? 'me' : ''}" style="--pc:${esc(p.color)}">
     <div class="phead">${avatar(p)}<div class="grow"><b>${esc(p.name)}</b>${you ? ' <span class="pill">you</span>' : ''}
-      <div class="muted small">${free ? '🌴 Free day!' : `${load + picked}/${st.cap} pts ${picked ? 'drawn & picked' : 'assigned'} · ${doneN}/${counted.length} done`}</div></div>
+      <div class="muted small">${free ? '🌴 Free day!' : `${load + picked}/${st.cap} pts ${picked ? 'drawn & picked' : 'assigned'} · ${allExcused ? 'all excused' : `${doneN}/${counted.length} done`}`}</div></div>
       <div class="earned">+${earned}<small>today</small></div>
       ${isAdmin() ? `<button class="icon" data-act="personDayMenu" data-id="${p.id}" aria-label="Options for ${esc(p.name)}">⋯</button>` : ''}</div>
-    ${counted.length ? `<div class="bar ${good ? 'good' : ''}"><i style="width:${pct}%"></i><span>${pct}%${good ? ' · good day ✓' : ''}</span></div>` : ''}
+    ${counted.length || allExcused ? `<div class="bar ${good ? 'good' : ''}"><i style="width:${pct}%"></i><span>${pct}%${allExcused ? ' · all excused, perfect day 💯' : good ? ' · good day ✓' : ''}</span></div>` : ''}
     ${auto.map(t => taskRow(t, k)).join('') || (free || extra.length || routine.length || sps.length ? '' : '<p class="muted small">No tasks yet.</p>')}
     ${extra.length ? `<div class="sub">Extras</div>${extra.map(t => taskRow(t, k)).join('')}` : ''}
     ${routine.length ? `<div class="sub">🔁 Every day</div>${routine.map(t => taskRow(t, k)).join('')}` : ''}
@@ -2539,7 +2542,7 @@ function afterDone(t, k) {
   if (!t) return; cheer(t.pts);
   const wait = t.review === 'pending'; if (wait) waitToast(t.pts);
   const p = person(t.who); if (!p || t.kind !== 'auto') return;
-  const di = dayInfo(p.id, k); if (di && !di.free && di.done === di.total) setTimeout(() => toast(`💯 Perfect day, ${p.name}! Every task done ✨`), wait ? 2600 : 450);
+  if (perfectDay(p.id, k)) setTimeout(() => toast(`💯 Perfect day, ${p.name}! Every task done ✨`), wait ? 2600 : 450);
 }
 
 /* ---------- actions ---------- */
@@ -2770,7 +2773,11 @@ const A = {
   excuseTask: d => {
     const t = findTask(d.k, d.id); if (!t) return;
     if (t.status === 'excused') t.status = 'todo';
-    else { if (t.status === 'done') setDone(t, false); t.status = 'excused'; log(t.who, `was excused from “${t.name}”`, '🙅'); }
+    else {
+      if (t.status === 'done') setDone(t, false);
+      t.status = 'excused'; log(t.who, `was excused from “${t.name}”`, '🙅');
+      const p = person(t.who); if (p && t.kind === 'auto' && perfectDay(p.id, d.k)) setTimeout(() => toast(`💯 That's a perfect day for ${p.name} ✨`), 450);
+    }
     closeModal(); save();
   },
   delTask: d => {

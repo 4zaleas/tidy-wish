@@ -16,6 +16,7 @@ A pastel chore lottery and points shop for a shared home, all in one file: `inde
 - **Shop lock**: your shop closes for a day after a day where you did less than 80% of your assigned tasks (ticked tasks waiting for review count). Days with no assigned tasks never close it, and the game master can switch it off for any day with the 🔒 / 🔓 button under the date (say, a day nobody plays).
 - **Fair limits**: every reward has a limit for **each person** (for example 3 power naps a week, 3 teas a week), so nobody can take unlimited naps and nobody uses up someone else's. New rewards start at 1 a week each. That goes for shared things like picking the movie too. Limits reset every week or month, and bought rewards expire.
 - **Leaderboard** (today / this week / all time), weekly MVPs, 51 automatic badges (Plant saviour, Cat lover, Trash champion, Busy bee, Unicorn…), and special badges you hand out yourself.
+- **Excused tasks** (🙅 in a task's ⋯ menu) don't count against anyone. If every task someone was given gets excused, that day still counts as a 💯 perfect day and a good day.
 - **📜 Terms of service**: housemates see a short note each time they open the game and tap "I agree". Change the text (or turn it off) in Setup → Rules.
 - **🌙 Dark mode**: follows your phone's setting, or tap 🌙 / ☀️ at the top. Each phone picks its own.
 - **🧪 Test mode**: try everything on a copy (play as anyone, skip to the next day) without touching the real game. **💣 Delete everything** starts over from scratch.

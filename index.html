@@ -429,7 +429,7 @@ const DEFAULT_TASKS = [
   ['Kitchen', 'Defrost the freezer', 6, 'manual'], ['Bedroom', 'Wash the duvets & pillows', 6, 'manual'],
 ];
 // Prices: things that cost money cost more, doing it with someone costs more than alone,
-// and free time is 15 pts + 1 pt for every 3 minutes, rounded to 5 (1 hour = 35).
+// and free time costs a bit more than a specific activity (1 hour = 45, a little less per hour for longer ones).
 // [emoji, name, price, limit, resets, valid for, kind, minutes, shared by the whole house]
 // Every limit counts for each person, so nobody takes unlimited naps and nobody uses up someone else's.
 // A typical day of chores is ~15 pts, a week ~100. Small treats cost about a day of chores, outings 2–4 weeks,
@@ -450,7 +450,7 @@ const DEFAULT_REWARDS = [
   ["🍵", "Try a fancy tea with someone", 25, 1, "week", "7d"],
   ["📡", "The TV remote is yours for the evening", 28, 1, "week", "7d"],
   ["🍲", "You pick what we have for dinner", 28, 1, "week", "7d"],
-  ["⏱️", "1 hour of free time", 35, 2, "week", "7d", "time", 60],
+  ["⏱️", "1 hour of free time", 45, 2, "week", "7d", "time", 60],
   ["📱", "1 hour to scroll and do nothing", 40, 2, "week", "7d"],
   ["🎮", "1 hour of gaming, no interruptions", 40, 2, "week", "7d"],
   ["📺", "Watch 2 episodes of a series you like (alone)", 35, 2, "week", "7d"],
@@ -474,20 +474,20 @@ const DEFAULT_REWARDS = [
   ["🍳", "Someone makes you breakfast", 45, 1, "week", "7d"],
   ["🚿", "Bathroom priority for a day", 45, 2, "month", "7d"],
   ["🛋️", "Sofa nap: 2 hours", 55, 1, "week", "7d"],
-  ["⏱️", "2 hours of free time", 55, 1, "week", "7d", "time", 120],
+  ["⏱️", "2 hours of free time", 75, 1, "week", "7d", "time", 120],
   ["🛌", "Oversleep on Saturday", 50, 2, "month", "7d"],
   ["💤", "Oversleep on Sunday", 50, 2, "month", "7d"],
   ["🍦", "Ice cream treat, any flavour", 55, 1, "week", "7d"],
   ["🎨", "Two hours of creative time with someone", 70, 1, "week", "7d"],
   ["💆", "Self-care evening with someone: masks, candles, crafts", 65, 1, "week", "7d"],
-  ["⏱️", "3 hours of free time", 75, 1, "week", "7d", "time", 180],
+  ["⏱️", "3 hours of free time", 85, 1, "week", "7d", "time", 180],
   ["🛁", "Bath day: someone else prepares you a bath", 70, 2, "month", "7d"],
   ["🍿", "You plan the whole movie evening: movie, snacks and time", 75, 1, "week", "14d"],
   ["🕹️", "You plan the whole game evening: game, snacks and time", 75, 1, "week", "14d"],
   ["🎲", "You plan the whole board game evening: game, snacks and time", 75, 1, "week", "14d"],
   ["📊", "PowerPoint evening (or a theme of your choice), as a group", 75, 1, "month", "14d"],
   ["🧋", "Bubble tea or a fancy drink", 75, 2, "month", "14d"],
-  ["⏱️", "4 hours of free time", 95, 2, "month", "14d", "time", 240],
+  ["⏱️", "4 hours of free time", 98, 2, "month", "14d", "time", 240],
   ["🍪", "Someone bakes something for you (you pick)", 90, 1, "month", "14d"],
   ["🧰", "Buy something useful", 90, 1, "month", "14d"],
   ["🍕", "Pizza night, or a whole pizza just for you", 110, 1, "month", "14d"],
@@ -710,7 +710,7 @@ const mkReward = ([emoji, name, cost, stock, refill, expiry, kind = 'normal', mi
   ({ id: uid(), emoji, name, cost, stock, refill, expiry, kind, ...(mins ? { mins } : {}), ...(stock != null && !house ? { each: true } : {}), on: true, left: stock, period: null });
 function defaultState() {
   return {
-    v: 13, updatedAt: 0, settings: defaultSettings(), people: [],
+    v: 14, updatedAt: 0, settings: defaultSettings(), people: [],
     tasks: DEFAULT_TASKS.map(([cat, name, pts, mode = 'draw', each]) => ({ id: uid(), cat, name, pts, mode, ...(each ? { each: true } : {}) })),
     rewards: DEFAULT_REWARDS.map(mkReward),
     days: {}, specials: [], spawnLog: {}, drawPicks: [], requests: [], processed: [], items: [], log: [], goal: null, goalsDone: [],
@@ -740,6 +740,7 @@ function migrate(d) {
   if (v < 11) upgradeToV11(s);
   if (v < 12) upgradeToV12(s);
   if (v < 13) upgradeToV13(s);
+  if (v < 14) upgradeToV14(s);
   return s;
 }
 // Version 1 was a gacha. Bring in the priced shop,
@@ -810,6 +811,14 @@ const V12_PRICES = [
   ["3 hours of free time", 70, 75],
   ["4 hours of free time", 90, 95],
 ];
+// v14: longer free time costs more (it can go on anything, so it's a bit above an hour of gaming at 40).
+// [name, old price, new price]: a price only changes if it's still the old one, so prices you set yourself stay.
+const V14_PRICES = [["1 hour of free time", 35, 45], ["2 hours of free time", 55, 75], ["3 hours of free time", 75, 85], ["4 hours of free time", 95, 98]];
+function upgradeToV14(s) {
+  const price = new Map(V14_PRICES.map(([n, a, b]) => [n, [a, b]]));
+  for (const r of s.rewards) { const pr = price.get(r.name); if (pr && r.cost === pr[0]) r.cost = pr[1]; }
+  s.v = 14;
+}
 // v13: the housemates' birthdays (day and month), matched by name, unless one is set already.
 const V13_BDAYS = { k: '09-02', danny: '01-30', h: '03-29' };
 function upgradeToV13(s) {
@@ -2792,15 +2801,22 @@ function tplModal(id, mode0) {
     <p class="small muted">Points: 1 = a couple of minutes · 2 = about 10 min · 3 = 20–30 min · 4 = long or gross · 5 = the hardest everyday jobs · ⭐ ${SPECIAL_MIN}–${SPECIAL_MAX} = big weekly or monthly jobs.</p>
     <div class="row gap wrap" style="margin-top:12px"><button class="btn big pink" data-act="saveTpl" data-id="${t.id}">Save</button>${t.id ? `<button class="btn danger" data-act="delTpl" data-id="${t.id}">Delete</button>` : ''}</div>`);
 }
-// Free time costs a bit more than the chores take, since there's free time anyway: 1 hour = 35 pts.
-const freeTimePrice = m => Math.max(5, Math.round((15 + m / 3) / 5) * 5);
+// Free time can be spent on anything, so it costs a bit more than a specific activity (an hour of gaming is 40).
+// The game master's ladder: each extra hour costs less than the one before. Minutes in between are worked out, rounded to 5.
+const FREE_TIME = [[15, 20], [30, 30], [60, 45], [120, 75], [180, 85], [240, 98]];
+function freeTimePrice(m) {
+  const L = FREE_TIME, at = L.find(([x]) => x === m); if (at) return at[1];
+  let i = L.findIndex(([x]) => x >= m); if (i < 1) i = i === 0 ? 1 : L.length - 1;
+  const [x0, y0] = L[i - 1], [x1, y1] = L[i], y = y0 + (m - x0) * (y1 - y0) / (x1 - x0);
+  return Math.max(5, Math.round(y / 5) * 5);
+}
 const fmtMins = m => m < 60 ? `${m} minutes` : m % 60 === 0 ? `${m / 60} hour${m === 60 ? '' : 's'}` : m % 60 === 30 ? `${Math.floor(m / 60)}½ hours` : `${Math.floor(m / 60)} h ${m % 60} min`;
 function rewardModal(id) {
   const r = S.rewards.find(x => x.id === id) || { id: '', emoji: '🎁', name: '', cost: 30, stock: 1, refill: 'week', each: true, expiry: '7d', kind: 'normal', on: true }; // new rewards start limited: 1 a week each
   openModal(`${sheetHead(r.id ? 'Edit reward' : 'New reward')}
     <label class="f">Type</label><select id="rw-k" data-change="rwKind">${opts(KINDS, r.kind)}</select>
     <div id="rw-time" ${r.kind === 'time' ? '' : 'hidden'}><label class="f">How many minutes?</label>
-      <div class="row gap"><input id="rw-m" type="number" min="5" step="5" value="${r.mins || 30}" data-input="rwMins" style="width:110px"><span class="small muted">The name and price fill in for you (15 pts + 1 pt for every 3 minutes). Change them if you like.</span></div></div>
+      <div class="row gap"><input id="rw-m" type="number" min="5" step="5" value="${r.mins || 30}" data-input="rwMins" style="width:110px"><span class="small muted">The name and price fill in for you (1 hour = 45 pts, a bit less per hour for longer ones). Change them if you like.</span></div></div>
     <div class="row gap"><div style="width:80px"><label class="f">Emoji</label><input id="rw-e" value="${esc(r.emoji)}" maxlength="4"></div><div class="grow"><label class="f">Reward</label><input id="rw-n" value="${esc(r.name)}" maxlength="80" placeholder="e.g. Pick the weekend activity"></div></div>
     <div class="grid2">
       <div><label class="f">Price (points)</label><input id="rw-c" type="number" min="1" value="${r.cost}" data-input="rwTouch"><span id="rw-eff" class="small muted">${esc(effortText(r.cost))}</span></div>
@@ -3532,7 +3548,7 @@ const I = { // input handlers
     const link = $('#gh-token-link'); if (link) link.href = tokenUrl(val('gh-owner').trim(), val('gh-repo').trim());
     const nm = $('#gh-repo-name'); if (nm) nm.textContent = val('gh-repo').trim() || 'your repo';
   },
-  // Free-time rewards: fill in the name and a price (15 pts + 1 pt for every 3 minutes, rounded to 5) unless they were typed by hand.
+  // Free-time rewards: fill in the name and a price (from the FREE_TIME ladder) unless they were typed by hand.
   rwMins: () => {
     const m = clamp(int(val('rw-m'), 30), 1, 1440), n = $('#rw-n'), c = $('#rw-c');
     if (!n.value.trim() || / of free time$/.test(n.value)) n.value = `${fmtMins(m)} of free time`;

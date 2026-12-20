@@ -1,0 +1,56 @@
+# Before an update goes live: a quick check of the whole app in a real browser (tests/smoke.js).
+# A failed check shows a red ✗ on the commit and GitHub emails about it.
+# If Settings → Pages → Source is "GitHub Actions", this workflow also publishes the site, and only when the
+# check passed, so a broken update never reaches anyone. With "Deploy from a branch" GitHub publishes it as before.
+name: Check and publish
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      pages: ${{ steps.pages.outputs.type }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install a browser
+        run: |
+          npm install --no-save --no-package-lock playwright@1
+          npx playwright install --with-deps chromium
+      - name: Check the app
+        run: node tests/smoke.js index.html
+      - name: How is the site published?
+        id: pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        continue-on-error: true
+        run: |
+          t=$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .build_type 2>/dev/null | head -n 1) || true
+          echo "type=${t:-unknown}" >> "$GITHUB_OUTPUT"
+  publish:
+    needs: check
+    if: needs.check.outputs.pages == 'workflow'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: .
+      - id: deploy
+        uses: actions/deploy-pages@v4

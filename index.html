@@ -184,6 +184,12 @@ code{background:#f4ecf3;padding:1px 6px;border-radius:6px;font-size:.85em;word-b
 #toast{position:fixed;left:50%;bottom:calc(96px + env(safe-area-inset-bottom));transform:translateX(-50%) translateY(20px);background:var(--ink);color:#fff;padding:10px 16px;border-radius:14px;font-weight:800;font-size:.9rem;opacity:0;pointer-events:none;transition:.25s;z-index:90;max-width:90vw;text-align:center}
 #toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
 #toast.act{pointer-events:auto}
+#errnote{position:fixed;left:50%;bottom:calc(76px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:95;display:none;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px;width:min(94vw,440px);background:#b4475f;color:#fff;padding:10px 12px;border-radius:16px;font-weight:800;font-size:.88rem;box-shadow:0 6px 20px rgba(75,64,98,.25)}
+#errnote.show{display:flex}
+body.watchlock .tabs,body.watchlock #status{display:none}
+#errnote span{flex:1 1 100%;text-align:center}
+#errnote .tbtn{margin:0}
+.errlist .lrow b{word-break:break-word}
 .tbtn{border:0;background:#fff;color:var(--ink);border-radius:999px;padding:4px 12px;font-weight:900;margin-left:10px}
 /* fx */
 #fx{position:fixed;inset:0;z-index:80;display:none}
@@ -300,10 +306,14 @@ html[data-theme=dark]{color-scheme:dark;
 <div id="modal"></div>
 <div id="fx"></div>
 <div id="toast"></div>
+<div id="errnote" role="alert"></div>
 <input type="file" id="importFile" accept="application/json,.json" hidden>
 
 <script>
 'use strict';
+// 🐞 Anything that goes wrong is noted (see "when something goes wrong" further down).
+window.addEventListener('error', e => { if (e.error?.__tw || /^(chrome|moz|safari(-web)?)-extension:/.test(e.filename || '')) return; reportError(e.error || e.message, e.lineno ? `line ${e.lineno}` : ''); });
+window.addEventListener('unhandledrejection', e => { if (!e.reason?.__tw) reportError(e.reason, 'in the background'); });
 /* =========================================================
    Tidy Wish: a chore lottery + points shop for a shared home.
    One file, no build step. Data lives in this browser and,
@@ -347,8 +357,79 @@ function ago(ms) { const s = (Date.now() - ms) / 1000; if (s < 60) return 'just 
 /* ---------- constants & starter content ---------- */
 const LS_KEY = 'tidywish.state.v1', LS_VIEW = 'tidywish.viewcache.v1', LS_CLOUD = 'tidywish.cloud.v1', LS_PIN = 'tidywish.pin', SS_UNLOCK = 'tidywish.unlocked';
 const LS_THEME = 'tidywish.theme.v1', LS_HELLO = 'tidywish.hello.v1', LS_PHONEHINT = 'tidywish.phonehint.v1';
-const LS_SEEN = 'tidywish.seen.v1', LS_RECAP = 'tidywish.recap.v1';
+const LS_SEEN = 'tidywish.seen.v1', LS_RECAP = 'tidywish.recap.v1', LS_ERRS = 'tidywish.errors.v1', LS_BUGSENT = 'tidywish.bugsent.v1', LS_RESCUE = 'tidywish.rescue.v1', LS_WATCH = 'tidywish.watchpin.v1';
 const LS_OUTBOX = 'tidywish.outbox.v1', LS_TEST = 'tidywish.testgame.v1', LS_TESTCFG = 'tidywish.test.v1';
+
+/* ---------- when something goes wrong ---------- */
+// The last 20 problems are kept on this device, and a note offers to copy the details. A housemate's phone also
+// sends a short report with its next sync (up to 5 different ones a day), which the game master sees in
+// Setup → 🐞 Problems. Keys and join links are blanked out first, since the game file can be read by anyone.
+function hideSecrets(t) { return String(t).replace(/(github_pat_|ghp_|gho_|ghs_)\w+/g, '$1…').replace(/#join=[^\s'")]+/g, '#join=…'); }
+function shortStack(err) { return hideSecrets(String(err?.stack || '').split('\n').slice(0, 5).map(l => l.replace(/(?:https?|file):\/\/[^\s)]*\//g, '').trim()).filter(Boolean).join('\n')).slice(0, 600); }
+function readErrs() { try { const l = JSON.parse(localStorage.getItem('tidywish.errors.v1') || '[]'); return Array.isArray(l) ? l : []; } catch { return []; } }
+function whoHere() {
+  try { const m = getMode(); return m === 'player' ? `${person(me())?.name || cloud.name || 'a housemate'}'s phone` : m === 'test' ? 'test mode' : m === 'viewer' ? 'someone watching' : 'game master'; }
+  catch { return '?'; }
+}
+var errNoteAt = 0; // var: usable even while the game is still starting
+function reportError(err, where = '') {
+  try {
+    if (err && typeof err === 'object') { if (err.__tw) return; try { err.__tw = true; } catch { /* frozen */ } }
+    const msg = hideSecrets(err?.message || err || 'Unknown problem').slice(0, 300);
+    if (/ResizeObserver loop|^Script error\.?$/i.test(msg)) return;
+    let tab = '', v = '', mode = ''; try { tab = ui.tab; v = S.v; mode = getMode(); } catch { /* still starting */ }
+    const x = { id: Math.random().toString(36).slice(2, 10), at: Date.now(), msg, where: hideSecrets(where).slice(0, 120), stack: shortStack(err), who: whoHere(), tab, v, ua: navigator.userAgent.slice(0, 160) };
+    const list = readErrs(), last = list[list.length - 1];
+    if (last && last.msg === msg && x.at - last.at < 60000) { last.n = (last.n || 1) + 1; last.at = x.at; } else list.push(x);
+    try { localStorage.setItem('tidywish.errors.v1', JSON.stringify(list.slice(-20))); } catch { /* full */ }
+    if (mode === 'player') sendBugReport(x);
+    showErrNote();
+    const view = document.getElementById('view'); if (view && !view.innerHTML.trim()) view.innerHTML = errCard('The game didn\'t start');
+  } catch (e2) { console.warn('Tidy Wish: could not note a problem', e2, err); }
+}
+// A problem the app caught itself (so it keeps going). Automated tests still see it as a page error.
+function caught(err, where) { reportError(err, where); if (navigator.webdriver && err instanceof Error) setTimeout(() => { throw err; }); }
+function sendBugReport(x) {
+  try {
+    if (!me()) return;
+    const day = todayKey(), sent = readJSON(LS_BUGSENT) || {};
+    if (sent.day !== day) { sent.day = day; sent.msgs = []; }
+    if (sent.msgs.length >= 5 || sent.msgs.includes(x.msg)) return;
+    sent.msgs.push(x.msg); store.setItem(LS_BUGSENT, JSON.stringify(sent));
+    outbox.push({ id: uid(), pid: me(), type: 'bug', at: x.at, msg: x.msg, where: x.where, stack: x.stack.slice(0, 300), tab: x.tab, v: x.v, ua: x.ua }); storeOutbox();
+    clearTimeout(flushTimer); flushTimer = setTimeout(() => playerSync(), 3000);
+  } catch { /* never let a report cause another problem */ }
+}
+function showErrNote() {
+  const n = document.getElementById('errnote'); if (!n || Date.now() - errNoteAt < 15000) return; errNoteAt = Date.now();
+  let player = false; try { player = getMode() === 'player'; } catch { /* still starting */ }
+  n.innerHTML = `<span>😵 Oops, something went wrong.${player ? ' The game master gets a note about it.' : ''}</span><button class="tbtn" data-err="copy" onclick="errCopyNow()">📋 Copy details</button><button class="tbtn" data-err="reload" onclick="location.reload()">↻ Reload</button><button class="tbtn" data-err="hide" onclick="this.parentNode.classList.remove('show')" aria-label="Close">✕</button>`;
+  n.classList.add('show');
+}
+function errCard(title) { return `<section class="card center"><div style="font-size:3rem">😵</div><h2>${esc(title)}</h2><p class="muted">Something went wrong. Reloading usually fixes it, and copying the details helps fix it for good.</p>
+  <div class="row gap wrap" style="justify-content:center"><button class="btn pink" data-err="reload" onclick="location.reload()">↻ Reload</button><button class="btn" data-err="copy" onclick="errCopyNow()">📋 Copy details</button>${(() => { try { return ui.tab !== 'today'; } catch { return false; } })() ? '<button class="btn" data-act="tab" data-tab="today">Go to Today</button>' : ''}</div></section>`; }
+// Problems to show and copy: this device's, plus (for the game master) the ones housemates' phones sent.
+function allProblems() {
+  try { S.v; isAdmin(); } catch { return readErrs(); } // still starting
+  const mine = readErrs().map(x => ({ ...x, here: true }));
+  const phones = isAdmin() ? (S.problems || []).map(x => ({ ...x, who: `${person(x.pid)?.name || 'a housemate'}'s phone` })) : [];
+  return [...mine, ...phones].sort((a, b) => b.at - a.at);
+}
+function errText() {
+  const list = allProblems().slice(0, 10), when = t => new Date(t).toLocaleString();
+  let v = '?'; try { v = S.v; } catch { /* still starting */ }
+  return [`Tidy Wish problem report · game v${v} · ${when(Date.now())}`, ...list.map(x =>
+    `\n— ${when(x.at)} · ${x.who}${x.tab ? ` · ${x.tab} tab` : ''}${x.n > 1 ? ` · ${x.n}×` : ''}\n${x.msg}${x.where ? `\nwhile ${x.where}` : ''}${x.stack ? '\n' + x.stack : ''}${x.ua ? '\n' + x.ua : ''}`)].join('\n') + (list.length ? '' : '\nNo problems noted.');
+}
+// Copy the details: the usual way once the game runs, a plain copy box if it never got that far.
+function errCopyNow() {
+  try { A.errCopy(); }
+  catch { try { window.prompt('Copy this and send it to the game master:', readErrs().slice(-5).map(x => `${new Date(x.at).toLocaleString()} · ${x.who}\n${x.msg}${x.where ? '\nwhile ' + x.where : ''}\n${x.stack}`).join('\n\n')); } catch { /* nothing more to try */ } }
+}
+function problemsList(list) {
+  return `<div class="errlist">${list.slice(0, 15).map(x => `<div class="lrow"><span class="grow small"><b>${esc(x.msg)}</b><br><span class="muted">${esc(x.who)} · ${ago(x.at)}${x.where ? ' · while ' + esc(x.where) : ''}${x.n > 1 ? ` · ${x.n}×` : ''}</span></span></div>`).join('')}</div>`;
+}
+
 const DATA_BRANCH = 'tidywish-data', DATA_PATH = 'data.json', INBOX_PATH = 'inbox.json';
 // 🧪 Test mode: a sandbox copy of the game with a pretend date. Nothing in it is saved online.
 let testCfg = readJSON(LS_TESTCFG);
@@ -474,7 +555,7 @@ const DEFAULT_REWARDS = [
   ["🍳", "Someone makes you breakfast", 45, 1, "week", "7d"],
   ["🚿", "Bathroom priority for a day", 45, 2, "month", "7d"],
   ["🛋️", "Sofa nap: 2 hours", 55, 1, "week", "7d"],
-  ["⏱️", "2 hours of free time", 75, 1, "week", "7d", "time", 120],
+  ["⏱️", "2 hours of free time", 70, 1, "week", "7d", "time", 120],
   ["🛌", "Oversleep on Saturday", 50, 2, "month", "7d"],
   ["💤", "Oversleep on Sunday", 50, 2, "month", "7d"],
   ["🍦", "Ice cream treat, any flavour", 55, 1, "week", "7d"],
@@ -701,7 +782,7 @@ function defaultSettings() {
   // lockDays: after a day under goodPct % of their assigned tasks, a person's shop closes for this many days.
   // Letting go of an assigned task: small ones every swapSmallDays days, big ones (bigFrom+ pts) every swapBigDays.
   // restToGrabs: after a draw, every lottery task nobody got goes to 🫧 Up for grabs.
-  return { cap: 15, goodPct: 80, lockDays: 1, weekStart: 1, rareAt: 30, violetAt: 150, swapSmallDays: 2, swapBigDays: 4, bigFrom: 4, restToGrabs: true };
+  return { cap: 15, goodPct: 80, lockDays: 1, weekStart: 1, rareAt: 30, violetAt: 150, swapSmallDays: 2, swapBigDays: 4, bigFrom: 4, restToGrabs: true, watchPin: '' };
 }
 // 📜 Shown to housemates each time they open the game. Change it in ⚙️ Setup → Rules (empty = never shown).
 const DEFAULT_TERMS = 'Not every single task you do around the house will give you points, sadly, but hopefully this point system motivates you a little.\n\nPenalties can still be applied if you\'re a jerk at home.';
@@ -710,7 +791,7 @@ const mkReward = ([emoji, name, cost, stock, refill, expiry, kind = 'normal', mi
   ({ id: uid(), emoji, name, cost, stock, refill, expiry, kind, ...(mins ? { mins } : {}), ...(stock != null && !house ? { each: true } : {}), on: true, left: stock, period: null });
 function defaultState() {
   return {
-    v: 14, updatedAt: 0, settings: defaultSettings(), people: [],
+    v: 15, updatedAt: 0, settings: defaultSettings(), people: [],
     tasks: DEFAULT_TASKS.map(([cat, name, pts, mode = 'draw', each]) => ({ id: uid(), cat, name, pts, mode, ...(each ? { each: true } : {}) })),
     rewards: DEFAULT_REWARDS.map(mkReward),
     days: {}, specials: [], spawnLog: {}, drawPicks: [], requests: [], processed: [], items: [], log: [], goal: null, goalsDone: [],
@@ -741,6 +822,7 @@ function migrate(d) {
   if (v < 12) upgradeToV12(s);
   if (v < 13) upgradeToV13(s);
   if (v < 14) upgradeToV14(s);
+  if (v < 15) upgradeToV15(s);
   return s;
 }
 // Version 1 was a gacha. Bring in the priced shop,
@@ -811,6 +893,13 @@ const V12_PRICES = [
   ["3 hours of free time", 70, 75],
   ["4 hours of free time", 90, 95],
 ];
+// v15: 2 hours of free time 75 → 70, so each extra hour costs a bit less than the one before (45, 70, 85, 98).
+// And the watch link gets the house's PIN (kept scrambled; change or remove it in Setup → Sharing).
+function upgradeToV15(s) {
+  const r = s.rewards.find(x => x.name === '2 hours of free time'); if (r && r.cost === 75) r.cost = 70;
+  if (!s.settings.watchPin) s.settings.watchPin = 'wcm6kr46h4';
+  s.v = 15;
+}
 // v14: longer free time costs more (it can go on anything, so it's a bit above an hour of gaming at 40).
 // [name, old price, new price]: a price only changes if it's still the old one, so prices you set yourself stay.
 const V14_PRICES = [["1 hour of free time", 35, 45], ["2 hours of free time", 55, 75], ["3 hours of free time", 75, 85], ["4 hours of free time", 95, 98]];
@@ -1032,6 +1121,20 @@ const cloudCfg = () => ({ owner: cloud.owner || target?.owner || '', repo: cloud
 // viewer: read-only · test: 🧪 a sandbox copy with a pretend date
 const getMode = () => testCfg ? 'test' : cloud.token && cloud.owner && cloud.repo ? (cloud.role === 'player' ? 'player' : 'cloud') : target ? 'viewer' : 'local';
 const remoteMode = () => getMode() === 'viewer' || getMode() === 'player';
+// 🔒 A PIN on the watch link (the plain link, without a housemate's key). The game only keeps a scrambled form of it,
+// and a device that typed it once remembers it. It keeps casual visitors out; the repo and its data stay public.
+function pinHash(pin) {
+  const str = 'tidywish-watch:' + String(pin).trim(); let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+  for (let i = 0; i < str.length; i++) { const ch = str.charCodeAt(i); h1 = Math.imul(h1 ^ ch, 2654435761); h2 = Math.imul(h2 ^ ch, 1597334677); }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909); h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
+}
+const watchLocked = () => getMode() === 'viewer' && !!S.settings.watchPin && store.getItem(LS_WATCH) !== S.settings.watchPin;
+function watchPinCard() {
+  return `<section class="card center"><div style="font-size:3rem">🔒</div><h2 style="margin:4px 0">This board is private</h2><p class="muted">Type the PIN to watch the game.</p>
+    <div class="row gap" style="max-width:260px;margin:14px auto 0"><input id="watch-pin" type="password" inputmode="numeric" autocomplete="off" maxlength="12" placeholder="PIN" class="grow" aria-label="PIN"><button class="btn pink" data-act="watchUnlock">Open</button></div>
+    <p class="small muted" style="margin-top:16px">Housemates: open the link the game master sent you instead.</p></section>`;
+}
 const locked = () => getMode() !== 'test' && !!store.getItem(LS_PIN) && session.getItem(SS_UNLOCK) !== '1';
 const isAdmin = () => { const m = getMode(); return m === 'test' ? testCfg.as === 'gm' : (m === 'local' || m === 'cloud') && !locked(); };
 // The housemate this phone belongs to (in test mode: who you're playing as).
@@ -1047,7 +1150,14 @@ const storeOutbox = () => { try { store.setItem(LS_OUTBOX, JSON.stringify(outbox
 
 let S = remoteMode() ? migrate(readJSON(LS_VIEW)) : loadLocal();
 if (remoteMode() && readJSON(LS_VIEW)) viewer.loaded = true;
-function loadLocal() { try { const raw = store.getItem(getMode() === 'test' ? LS_TEST : LS_KEY); if (raw) return migrate(JSON.parse(raw)); } catch (e) { console.warn(e); } return defaultState(); }
+// A saved game that can't be opened is kept aside (not overwritten by the empty game that starts instead),
+// so it can be downloaded from Setup → 💾 Backup and looked at.
+function loadLocal() {
+  let raw = null;
+  try { raw = store.getItem(getMode() === 'test' ? LS_TEST : LS_KEY); if (raw) return migrate(JSON.parse(raw)); }
+  catch (e) { if (raw && getMode() !== 'test') store.setItem(LS_RESCUE, raw); caught(e, 'opening the game saved on this device'); }
+  return defaultState();
+}
 function writeLocal() { try { store.setItem(getMode() === 'test' ? LS_TEST : LS_KEY, JSON.stringify(S)); } catch (e) { toast('Could not save on this device: ' + e.message); } }
 
 const ui = { tab: 'today', date: todayKey(), person: me(), board: 'week', badgeP: null, draw: null, setupOpen: {} };
@@ -1205,7 +1315,7 @@ function recapCard() {
   const tasks = sum(ppl, p => st[p.id].done); if (!tasks) return '';
   const pts = sum(ppl, p => st[p.id].pts), max = Math.max(...ppl.map(p => st[p.id].done)), mvp = ppl.filter(p => st[p.id].done === max);
   const mv = weeklyMVPs(), before = mv.filter(m => m.week < from);
-  const newBadges = p => { const had = new Set(BADGES.filter(b => b.t(badgeStats(p.id, before, addDays(from, -1)))).map(b => b.n)); const now = badgeStats(p.id, mv, to); return BADGES.filter(b => b.t(now) && !had.has(b.n)); };
+  const newBadges = p => { const was = badgeStats(p.id, before, addDays(from, -1)), had = new Set(BADGES.filter(b => b.t(was)).map(b => b.n)); const now = badgeStats(p.id, mv, to); return BADGES.filter(b => b.t(now) && !had.has(b.n)); }; // each worked out once, not once per badge
   const inWeek = at => { const k = dkey(new Date(at)); return k >= from && k <= to; };
   const sp = S.specials.filter(x => x.status === 'done' && x.review !== 'pending' && x.doneDay >= from && x.doneDay <= to).length;
   const bought = S.items.filter(i => i.src === 'shop' && i.status !== 'refunded' && i.at && inWeek(i.at)).length;
@@ -1432,11 +1542,23 @@ function ensureBirthdays(k) {
   return changed;
 }
 // Today's routine tasks and specials. Phones and viewers do this too (on screen only), so everyone sees the same tasks.
+// Days more than a week back keep only tasks someone had. The ones nobody took (Up for grabs, every-day tasks
+// nobody did) aren't part of anyone's history, and leaving them out keeps the game file small: a year of play
+// stays around 1 MB instead of growing past 3 MB. Phones can only tick today and yesterday, so nothing they send is affected.
+function pruneOldDays() {
+  const cut = addDays(todayKey(), -8); let changed = false;
+  for (const [k, d] of Object.entries(S.days)) {
+    if (k > cut || !d.tasks?.some(t => !t.who && t.status === 'todo')) continue;
+    d.tasks = d.tasks.filter(t => t.who || t.status !== 'todo'); changed = true;
+  }
+  return changed;
+}
 function recur() {
+  const pr = pruneOldDays();
   let bd = false; for (let i = 6; i >= 0; i--) bd = ensureBirthdays(addDays(todayKey(), -i)) || bd;
   const a = ensureSpecials(), b = ensureDaily(todayKey());
   const c = ui.date < todayKey() && ui.date >= addDays(todayKey(), -7) ? ensureDaily(ui.date) : false;
-  return pruneRequests() || a || b || c || bd;
+  return pruneRequests() || a || b || c || bd || pr;
 }
 // True when the game changed and this device should save it.
 function ensureRecurring() { const changed = recur(); return changed && (isAdmin() || getMode() === 'test'); }
@@ -1597,10 +1719,26 @@ async function remoteRead(c) {
   const { res, body } = await gh(c, `${contentPath(c)}?ref=${encodeURIComponent(c.branch)}`);
   if (res.status === 404) return { missing: true };
   if (!res.ok) throw ghErr(res, body);
-  let text;
-  if (body.content) text = b64dec(body.content);
-  else { const r2 = await fetch(body.download_url, { cache: 'no-store' }); text = await r2.text(); }
-  return { data: JSON.parse(text), sha: body.sha };
+  return { data: JSON.parse(await contentText(c, body)), sha: body.sha };
+}
+// Over 1 MB GitHub leaves the content out. Then it's fetched by its sha, which is never an old cached copy
+// (the download link can be a few minutes behind).
+async function contentText(c, body) {
+  if (body.content) return b64dec(body.content);
+  if (body.sha) { const { res, body: b } = await gh(c, `/git/blobs/${encodeURIComponent(body.sha)}`); if (res.ok && b?.content) return b64dec(b.content); }
+  const r2 = await fetch(body.download_url, { cache: 'no-store' }); if (!r2.ok) throw new Error('Could not load (' + r2.status + ')'); return r2.text();
+}
+// 🕰️ Every save of the game is kept in the repo's history. The saves (newest first), 100 at a time.
+async function remoteHistory(c, page = 1) {
+  const { res, body } = await gh(c, `/commits?path=${encodeURIComponent(c.path)}&sha=${encodeURIComponent(c.branch)}&per_page=100&page=${page}`);
+  if (!res.ok) throw ghErr(res, body);
+  return (Array.isArray(body) ? body : []).map(x => ({ sha: x.sha, at: Date.parse(x.commit?.committer?.date || x.commit?.author?.date || '') || 0 }));
+}
+// The game as it was in one of those saves.
+async function remoteReadAt(c, sha) {
+  const { res, body } = await gh(c, `${contentPath(c)}?ref=${encodeURIComponent(sha)}`);
+  if (!res.ok) throw ghErr(res, body);
+  return JSON.parse(await contentText(c, body));
 }
 async function rawRead(c) {
   const res = await fetch(`https://raw.githubusercontent.com/${encodeURIComponent(c.owner)}/${encodeURIComponent(c.repo)}/${encodeURIComponent(c.branch)}/${c.path}?t=${Date.now()}`, { cache: 'no-store' });
@@ -1714,7 +1852,7 @@ async function importInbox() {
   if (inbox.events.length > fresh.length) inboxDirty = true;
   if (!fresh.length) return false;
   for (const ev of fresh) {
-    let r; try { r = applyEvent(ev); } catch (err) { console.warn(err); r = nope('something went wrong'); }
+    let r; try { r = applyEvent(ev); } catch (err) { caught(err, `applying “${ev.type}” from a phone`); r = nope('something went wrong'); }
     if (!r.ok && person(ev.pid)) log(ev.pid, `couldn't ${EV_LABEL[ev.type] || 'do that'} (${r.why})`, '⚠️', ev.at);
     S.processed.push(ev.id);
   }
@@ -1733,7 +1871,7 @@ async function tidyInbox(processed) {
 
 const EV_LABEL = { done: 'tick off a task', daily: 'tick off an every-day task', undo: 'un-tick a task', claim: 'grab a task', letgo: 'let go of a task',
   trade: 'swap a task', pick: 'pick that task', swapAsk: 'ask for a swap', swapAnswer: 'answer a swap', swapCancel: 'cancel a swap', spClaim: 'grab a special task',
-  spDone: 'finish a special task', spUndo: 'un-tick a special task', spLetgo: 'let go of a special task', challenge: 'tick a challenge', buy: 'buy a reward', use: 'use a reward', hello: 'link their phone' };
+  spDone: 'finish a special task', spUndo: 'un-tick a special task', spLetgo: 'let go of a special task', challenge: 'tick a challenge', buy: 'buy a reward', use: 'use a reward', hello: 'link their phone', bug: 'report a problem' };
 const OK = { ok: true }, nope = why => ({ ok: false, why });
 const grabText = t => t.src === 'daily' ? `grabbed the every-day task “${t.name}”` : `picked up “${t.name}” as an extra`;
 // Why person p can't act on task t right now ('' = they can).
@@ -1830,6 +1968,10 @@ function applyEvent(ev) {
       return setChallenge(p, k, ev.tid, !!ev.on, at, true);
     }
     case 'buy': return buyReward(p, S.rewards.find(r => r.id === ev.rid), k, at, 'i' + ev.id);
+    case 'bug': { // a problem on their phone, for Setup → 🐞 Problems
+      const x = { id: ev.id, pid: p.id, at, msg: String(ev.msg || '').slice(0, 300), where: String(ev.where || '').slice(0, 120), stack: String(ev.stack || '').slice(0, 300), tab: ev.tab || '', v: ev.v, ua: String(ev.ua || '').slice(0, 160) };
+      S.problems = [...(S.problems || []).filter(y => y.id !== x.id), x].slice(-30); return OK;
+    }
     case 'hello': { const first = !p.phoneAt; p.phoneAt = at; if (first) log(p.id, 'linked their phone', '📱', at); return OK; }
     case 'use': {
       const i = S.items.find(x => x.id === ev.iid);
@@ -1923,7 +2065,7 @@ function derive(base, events) {
   S = migrate(base); recur();
   const seen = new Set(S.processed), list = new Map();
   for (const e of events) if (e && e.id && !seen.has(e.id) && !list.has(e.id)) list.set(e.id, e);
-  for (const e of [...list.values()].sort((a, b) => (a.at || 0) - (b.at || 0))) { try { applyEvent(e); } catch (err) { console.warn(err); } }
+  for (const e of [...list.values()].sort((a, b) => (a.at || 0) - (b.at || 0))) { try { applyEvent(e); } catch (err) { caught(err, `showing “${e.type}”`); } }
 }
 let playerBusy = false, playerAgain = false;
 async function playerSync(manual) {
@@ -1974,6 +2116,7 @@ function openModal(html, cls = '', keepScroll = false) {
   m.classList.add('open'); if (top) m.querySelector('.sheet').scrollTop = top;
 }
 function closeModal() { const m = $('#modal'); m.classList.remove('open'); m.innerHTML = ''; }
+
 const val = id => $('#' + id)?.value ?? '';
 const avatar = (p, sm) => `<span class="avatar${sm ? ' sm' : ''}" style="--pc:${esc(p.color)}">${esc(p.emoji)}</span>`;
 const priceTag = cost => `<span class="price t-${tierOf(cost)}">${cost} pts</span>`;
@@ -2016,6 +2159,8 @@ function renderHeader() {
 const attention = () => isAdmin() ? pendingReviews().length + openRequests().length : isPlayer() ? openRequests().filter(r => r.to === me()).length : 0;
 function render() {
   renderHeader();
+  const shut = watchLocked(); document.body.classList.toggle('watchlock', shut);
+  if (shut) { if ($('#modal').classList.contains('open')) closeModal(); $('#view').innerHTML = watchPinCard(); return; }
   const dot = attention() > 0;
   document.querySelectorAll('.tabs button').forEach(b => { b.classList.toggle('on', b.dataset.tab === ui.tab); b.classList.toggle('dot', b.dataset.tab === 'today' && dot); });
   const v = $('#view'), bar = getMode() === 'test' ? testBar() : '';
@@ -2025,8 +2170,34 @@ function render() {
       ${err ? `<div class="row gap wrap" style="justify-content:center"><button class="btn pink" data-act="${player ? 'syncNow' : 'refresh'}">Try again</button>${player ? '' : '<button class="btn" data-act="gmLogin">🔑 I\'m the game master</button>'}</div>` : ''}</section>`;
     return;
   }
-  v.innerHTML = bar + ({ today: viewToday, shop: viewShop, board: viewBoard, setup: viewSetup })[ui.tab]();
-  maybeTerms(); popupNews();
+  try { v.innerHTML = bar + ({ today: viewToday, shop: viewShop, board: viewBoard, setup: viewSetup })[ui.tab](); }
+  catch (err) { caught(err, `showing the ${ui.tab} tab`); v.innerHTML = bar + errCard(`This page didn't load`); }
+  try { maybeTerms(); popupNews(); } catch (err) { caught(err, 'showing a pop-up'); }
+}
+// 🕰️ The list of earlier saves: today's and yesterday's one by one (the newest 8 of each day), older days by their last save.
+const fmtSaved = at => { const d = new Date(at), k = dkey(d), t = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); return `${k === todayKey() ? 'today' : k === addDays(todayKey(), -1) ? 'yesterday' : fmtShort(k)}, ${t}`; };
+function historyModal() {
+  const h = ui.hist, byDay = new Map();
+  for (const x of h.list) { const k = dkey(new Date(x.at)); if (!byDay.has(k)) byDay.set(k, []); byDay.get(k).push(x); }
+  const recent = addDays(todayKey(), -1);
+  const rows = [...byDay.entries()].map(([k, l]) => {
+    const shown = k >= recent ? l.slice(0, 8) : l.slice(0, 1);
+    return `<div class="sub">${esc(k === todayKey() ? 'Today' : k === recent ? 'Yesterday' : fmtDay(k))}${k < recent ? ' <span class="muted small">(its last save)</span>' : ''}</div>` +
+      shown.map((x, i) => `<div class="lrow"><span class="grow">${esc(new Date(x.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))}${k === todayKey() && i === 0 && x === h.list[0] ? ' <span class="muted small">(now)</span>' : ''}</span><button class="btn sm" data-act="historyLook" data-sha="${esc(x.sha)}">Look</button></div>`).join('');
+  }).join('');
+  openModal(`${sheetHead('🕰️ Earlier saves')}<p class="small muted" style="margin-top:0">Look at a save to see the points and tasks back then, then go back to it if you like. Going back is a new save too, so you can always change your mind.</p>
+    ${h.err ? `<p class="err small">${esc(h.err)}</p>` : ''}${rows || (h.busy ? '<p class="muted">Loading…</p>' : '<p class="muted">No saves found yet.</p>')}
+    ${h.more && h.list.length ? `<button class="btn" data-act="historyMore" style="width:100%;margin-top:10px" ${h.busy ? 'disabled' : ''}>Show older saves</button>` : ''}`, '', true);
+}
+function historyPreview() {
+  const { look } = ui.hist, d = look.data, k = todayKey(), day = d.days[k];
+  const pts = d.people.filter(p => p.active !== false).map(p => `<div class="lrow">${avatar(p, true)}<span class="grow"><b>${esc(p.name)}</b></span><b>${p.points} pts</b>${person(p.id) ? ` <span class="small muted">(now ${person(p.id).points})</span>` : ''}</div>`).join('');
+  const done = day ? day.tasks.filter(t => t.status === 'done').length : 0;
+  openModal(`${sheetHead('🕰️ The save from ' + esc(fmtSaved(look.at)))}
+    <p class="small muted" style="margin-top:0">${plural(Object.keys(d.days).length, 'day')} of history · ${day ? `today: ${done} of ${plural(day.tasks.length, 'task')} done` : 'nothing on the board for today yet'} · ${plural(d.items.filter(i => i.status === 'active').length, 'reward')} waiting to be used</p>
+    ${pts}
+    <p class="small">Going back replaces the game as it is now with this save, for everyone. Anything done since then is undone (it's still in the list of saves, if you change your mind).</p>
+    <div class="row gap wrap"><button class="btn big pink" data-act="historyGo">↩️ Go back to this save</button><button class="btn big" data-act="historyBack">Back to the list</button></div>`);
 }
 function termsModal(text = termsText(), preview = false) {
   openModal(`<div class="center"><div style="font-size:2.6rem">📜</div><h2 style="margin:2px 0 12px">Terms of service</h2></div>
@@ -2267,7 +2438,7 @@ function reviewSection() {
   };
   return `<section class="card review"><div class="row between gap"><h3 style="margin:0">📥 To review <small>ticked on phones</small></h3>${list.length > 1 ? '<button class="btn sm sage" data-act="rvAll">✓ All good</button>' : ''}</div>
     <p class="small muted" style="margin:4px 0 0">Nobody gets the points until you approve ✓. If something isn't really done, ↩ Reopen puts it back on their list. For a penalty, use ± in ⚙️ Setup → Housemates.</p>
-    ${list.map(row).join('')}</section>`;
+    ${list.slice(0, 40).map(row).join('')}${list.length > 40 ? `<p class="small muted center">…and ${list.length - 40} more. ✓ All good approves all ${list.length}.</p>` : ''}</section>`;
 }
 function requestsSection() {
   const admin = isAdmin(), mid = isPlayer() ? me() : null;
@@ -2391,6 +2562,8 @@ function viewSetup() {
       ${activePeople().map(p => `<div class="lrow">${avatar(p, true)}<span class="grow"><b>${esc(p.name)}</b><br><span class="small muted">${p.phoneAt ? '✅ phone linked' : 'not linked yet'}</span></span><button class="btn sm ${p.phoneAt ? '' : 'pink'}" data-act="invite" data-id="${p.id}">📨 ${p.phoneAt ? 'Link again' : 'Send link'}</button></div>`).join('')}
       <p class="small" style="margin-top:12px">👀 Anyone else can only watch, at:</p>
       <p><code>${esc(pagesUrl())}</code></p>
+      <p class="small">🔒 <b>PIN for the watch link</b>: ${S.settings.watchPin ? 'on. Someone with just the watch link types it once on their device. Housemates\' own links and this device don\'t need it.' : 'off. Anyone with the watch link can see the board.'}</p>
+      <div class="row gap wrap" style="margin-bottom:10px"><input id="watch-new" type="password" inputmode="numeric" autocomplete="off" maxlength="12" placeholder="${S.settings.watchPin ? 'New PIN' : 'e.g. 1234'}" style="max-width:130px"><button class="btn" data-act="watchPinSet">${S.settings.watchPin ? 'Change the PIN' : 'Set a PIN'}</button>${S.settings.watchPin ? '<button class="btn" data-act="watchPinOff">Turn it off</button>' : ''}</div>
       <div class="row gap wrap"><button class="btn" data-act="copyLink">Copy watch link</button><button class="btn" data-act="syncNow">Sync now</button><button class="btn danger" data-act="disconnect">Disconnect this device</button></div>
       ${sync.err ? `<p class="small err">Last error: ${esc(sync.err)}</p>` : ''}`
     : connectForm(c);
@@ -2445,15 +2618,26 @@ function viewSetup() {
     <div class="sub">💣 Danger zone</div>
     <p class="small muted">${test ? 'Wipes the test game only.' : `Deletes housemates, points, history, tasks and rewards${mode === 'cloud' ? ', here <b>and online</b>' : ''}, and starts fresh with the starter lists. Housemates' links stop working, so you'd send new ones.`}</p>
     <button class="btn danger" data-act="resetAll">💣 Delete everything & start over</button></details>
+  ${(() => { const pr = allProblems(); return pr.length ? `<details class="card setsec" ${open('problems')} data-sec="problems"><summary>🐞 Problems (${pr.length})</summary>
+    <p class="small muted">Things that went wrong on this device or on housemates' phones. Copy the details to get them fixed, then clear the list.</p>${problemsList(pr)}
+    <div class="row gap wrap"><button class="btn" data-act="errCopy">📋 Copy details</button><button class="btn" data-act="errClear">🧹 Clear the list</button></div></details>` : ''; })()}
   <details class="card setsec" ${open('backup')} data-sec="backup"><summary>💾 Backup & lock</summary>
-    <div class="row gap wrap"><button class="btn" data-act="exportData">⬇️ Download backup</button><button class="btn" data-act="importData">⬆️ Restore backup</button></div>
+    ${store.getItem(LS_RESCUE) ? `<div class="note" style="margin-bottom:10px"><b class="err">⚠️ A game saved on this device couldn't be opened.</b> A copy was kept: download it to look at it or to get it fixed, then delete the copy.
+      <div class="row gap wrap" style="margin-top:8px"><button class="btn sm" data-act="rescueGet">⬇️ Download the copy</button><button class="btn sm danger" data-act="rescueDel">Delete the copy</button></div></div>` : ''}
+    <div class="row gap wrap"><button class="btn" data-act="exportData">⬇️ Download backup</button><button class="btn" data-act="importData">⬆️ Restore backup</button>${mode === 'cloud' ? '<button class="btn" data-act="historyOpen">🕰️ Go back to an earlier save</button>' : ''}</div>
+    ${mode === 'cloud' ? '<p class="small muted">Every change is saved online, and every save is kept. If something went wrong (a mistake, or a bug), you can go back to how the game was earlier.</p>' : ''}
     <label class="f">Lock PIN for this device <span class="muted small">(stops others from ticking tasks if they borrow your phone)</span></label>
     <div class="row gap"><input id="pin" type="password" inputmode="numeric" placeholder="${store.getItem(LS_PIN) ? 'PIN is set' : 'e.g. 1234'}" class="grow" maxlength="12"><button class="btn" data-act="setPin">Set</button>${store.getItem(LS_PIN) ? '<button class="btn" data-act="clearPin">Remove</button>' : ''}</div></details>
   ${lookCard()}
   <p class="center small muted">Tidy Wish ✦ made with love for a tidier home</p>`;
 }
 // Setup for housemates' phones, viewers, and test mode while playing as someone.
-function setupForOthers(mode, c) { return setupForOthersMain(mode, c) + lookCard(); }
+function setupForOthers(mode, c) { return setupForOthersMain(mode, c) + problemsCard() + lookCard(); }
+function problemsCard() {
+  const pr = allProblems(); if (!pr.length) return '';
+  return `<section class="card"><h3>🐞 Something went wrong lately</h3><p class="small">${getMode() === 'player' ? 'The game master gets a short note about these. ' : ''}Copying the details helps get it fixed.</p>${problemsList(pr)}
+    <div class="row gap wrap"><button class="btn" data-act="errCopy">📋 Copy details</button><button class="btn" data-act="errClear">🧹 Clear</button></div></section>`;
+}
 function setupForOthersMain(mode, c) {
   const p = person(me());
   if (mode === 'test') return `<section class="card"><h3>🧪 Playing as ${esc(p?.name || '…')}</h3><p class="small">This is what ${esc(p?.name || 'they')} see${p ? 's' : ''} on their own phone. Tap 👑 Game master in the bar at the top to get your Setup back.</p></section>${rulesCard()}`;
@@ -2803,7 +2987,7 @@ function tplModal(id, mode0) {
 }
 // Free time can be spent on anything, so it costs a bit more than a specific activity (an hour of gaming is 40).
 // The game master's ladder: each extra hour costs less than the one before. Minutes in between are worked out, rounded to 5.
-const FREE_TIME = [[15, 20], [30, 30], [60, 45], [120, 75], [180, 85], [240, 98]];
+const FREE_TIME = [[15, 20], [30, 30], [60, 45], [120, 70], [180, 85], [240, 98]];
 function freeTimePrice(m) {
   const L = FREE_TIME, at = L.find(([x]) => x === m); if (at) return at[1];
   let i = L.findIndex(([x]) => x >= m); if (i < 1) i = i === 0 ? 1 : L.length - 1;
@@ -2892,14 +3076,42 @@ const ADMIN = new Set(['goalEdit', 'goalSave', 'goalDel', 'goalUndo', 'goalDone'
   'toggleSpecial', 'claimSpecial', 'claimSpecialFor', 'specialMenu', 'despawnSpecial', 'spawnSpecial', 'spawnSpecialGo', 'spawnCustom',
   'refundItem', 'addPerson', 'quickAdd', 'addPeopleSave', 'removePerson', 'undoRemove', 'deletePerson', 'deletePersonGo', 'editPerson', 'savePerson', 'restorePerson',
   'adjustPerson', 'saveAdjust', 'badgePerson', 'saveBadge', 'delBadge', 'editTpl', 'saveTpl', 'delTpl', 'tplPts', 'newTask', 'editReward', 'saveReward', 'delReward', 'restockAll', 'saveRules', 'termsPreview', 'toggleNoLock', 'givePts', 'givePtsFor', 'gpWho', 'gpPts', 'givePtsGo',
-  'exportData', 'importData', 'resetAll', 'resetConfirm', 'restoreGo', 'setPin', 'clearPin', 'drawSpin', 'drawConfirm',
+  'exportData', 'importData', 'rescueGet', 'rescueDel', 'resetAll', 'resetConfirm', 'restoreGo', 'setPin', 'clearPin', 'drawSpin', 'drawConfirm',
   'letGo', 'swapPick', 'swapGo', 'undoExchange', 'drawCat', 'drawClear', 'undoTpl', 'spawnPer',
-  'rvOk', 'rvReopen', 'rvAll', 'invite', 'copyInvite', 'shareInvite', 'saveInviteKey', 'clearInviteKey']);
+  'watchPinSet', 'watchPinOff', 'historyOpen', 'historyMore', 'historyLook', 'historyBack', 'historyGo', 'rvOk', 'rvReopen', 'rvAll', 'invite', 'copyInvite', 'shareInvite', 'saveInviteKey', 'clearInviteKey']);
 // Things a housemate does on their own phone (or in test mode, playing as them).
 const PLAYER = new Set(['pTick', 'pClaim', 'pPickList', 'pPick', 'pTaskMenu', 'pLetGo', 'pSwapPick', 'pSwapAsk', 'pTrade', 'pSpClaim', 'pSpTick', 'pSpMenu', 'pSpLetGo']);
 
 const A = {
   tab: d => { ui.tab = d.tab; closeModal(); render(); window.scrollTo(0, 0); },
+  // 🔒 the watch link's PIN
+  watchUnlock: () => {
+    const h = pinHash(val('watch-pin'));
+    if (h === S.settings.watchPin) { store.setItem(LS_WATCH, h); render(); toast('Welcome 👀'); }
+    else { toast('That\'s not the PIN'); const i = $('#watch-pin'); if (i) { i.value = ''; i.focus(); } }
+  },
+  watchPinSet: () => {
+    const pin = val('watch-new').trim();
+    if (!/^\d{4,12}$/.test(pin)) return toast('Use 4 to 12 digits');
+    S.settings.watchPin = pinHash(pin); save(); toast('The watch link needs the PIN now 🔒');
+  },
+  watchPinOff: () => { S.settings.watchPin = ''; save(); toast('Anyone with the watch link can see the board again'); },
+  // 🐞 problems
+  errCopy: async () => {
+    const text = errText();
+    try { await navigator.clipboard.writeText(text); toast(isAdmin() ? 'Copied ✓' : 'Copied ✓ Send it to the game master'); }
+    catch { openModal(`${sheetHead('🐞 Problem details')}<p class="small">${isAdmin() ? 'Copy all of this' : 'Copy all of this and send it to the game master'}.</p><textarea id="err-text" rows="12" readonly>${esc(text)}</textarea>`); $('#err-text')?.select(); }
+  },
+  rescueGet: () => {
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([store.getItem(LS_RESCUE) || ''], { type: 'application/json' }));
+    a.download = `tidy-wish-unopened-${todayKey()}.json`; document.body.appendChild(a); a.click(); a.remove();
+  },
+  rescueDel: () => { store.removeItem(LS_RESCUE); render(); toast('Copy deleted'); },
+  errClear: () => {
+    store.removeItem(LS_ERRS); $('#errnote').classList.remove('show');
+    if (isAdmin() && S.problems?.length) { S.problems = []; save(); } else render();
+    toast('Problem list cleared');
+  },
   closeModal: () => closeModal(),
   closeFx: () => closeFx(),
   selPerson: d => { ui.person = d.id; render(); },
@@ -3355,6 +3567,35 @@ const A = {
     a.download = `tidy-wish-backup-${todayKey()}.json`; document.body.appendChild(a); a.click(); a.remove();
   },
   importData: () => $('#importFile').click(),
+  // 🕰️ earlier saves
+  historyOpen: async () => {
+    ui.hist = { list: [], page: 0, more: true, busy: true };
+    openModal(`${sheetHead('🕰️ Earlier saves')}<p class="muted">Loading the saves…</p>`);
+    await A.historyMore();
+  },
+  historyMore: async () => {
+    const h = ui.hist; if (!h) return;
+    h.busy = true;
+    try { const got = await remoteHistory(cloudCfg(), h.page + 1); h.page++; h.list.push(...got); h.more = got.length === 100; h.err = ''; }
+    catch (e) { h.err = friendlyGhError(e, cloudCfg()); }
+    h.busy = false; if (ui.hist === h) historyModal();
+  },
+  historyLook: async d => {
+    const h = ui.hist, x = h?.list.find(y => y.sha === d.sha); if (!x) return;
+    openModal(`${sheetHead('🕰️ Earlier saves')}<p class="muted">Opening the save from ${esc(fmtSaved(x.at))}…</p>`);
+    try { h.look = { ...x, data: migrate(await remoteReadAt(cloudCfg(), x.sha)) }; }
+    catch (e) { h.err = friendlyGhError(e, cloudCfg()); return historyModal(); }
+    if (ui.hist === h) historyPreview();
+  },
+  historyBack: () => { if (ui.hist) { ui.hist.look = null; historyModal(); } },
+  historyGo: () => {
+    const look = ui.hist?.look; if (!look) return;
+    // Housemates' taps already in the game stay counted as seen, so nothing gets applied twice.
+    const data = look.data; data.processed = [...new Set([...(data.processed || []), ...S.processed])].slice(-2000);
+    S = data; ui.hist = null; ui.person = null; closeModal();
+    log(null, `went back to the save from ${fmtSaved(look.at)}`, '🕰️'); save();
+    toast(`Back to ${fmtSaved(look.at)} ✓ The newer saves are still in the list`);
+  },
   restoreGo: () => { S = migrate(ui.remote); ui.remote = null; ui.person = null; closeModal(); save(); toast('Backup restored'); },
   resetAll: () => openModal(`${sheetHead('💣 Delete everything?')}<p>${getMode() === 'test' ? 'This wipes the <b>test game</b> only. The real game is safe.' : `This deletes housemates, points, tasks, rewards and history${getMode() === 'cloud' ? ', here <b>and online</b>' : ''}, and starts fresh with the starter lists. Download a backup first if you might want it back.`}</p>
     ${getMode() === 'test' ? '' : '<button class="btn" data-act="exportData" style="width:100%;margin-bottom:10px">⬇️ Download a backup first</button>'}
@@ -3579,6 +3820,7 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Enter' && e.target.id === 'dc-name') A.drawAddCustom();
   if (e.key === 'Enter' && e.target.id === 'as-name') A.asAdd();
   if (e.key === 'Enter' && e.target.id === 'unlock-pin') A.unlockGo();
+  if (e.key === 'Enter' && e.target.id === 'watch-pin') A.watchUnlock();
 });
 $('#importFile').addEventListener('change', async e => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;

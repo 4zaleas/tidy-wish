@@ -15,7 +15,7 @@ A pastel chore lottery and points shop for a shared home, all in one file: `inde
 - **Swaps**: swapping with a housemate is free (they get a request and say yes or no), and so is taking a task worth the same or more from Up for grabs. Letting a task go, or taking a smaller one, has a wait: small tasks once every 2 days, big ones (4+ pts) once every 4 days.
 - **✨ Give points**: for something someone did that wasn't on the board. Pick who, type what they did, choose the points: it goes on their card as a done task and counts like any other. (± in Setup → Housemates still adds or takes away points that don't count as a task.)
 - **✏️ Edit anything**: in ⚙️ Setup → Tasks you add, edit and remove tasks for good. A task already on the board (or a ⭐ special in progress) can be renamed, re-pointed or moved to another room from its ⋯ menu, just that copy; points already paid are corrected.
-- **Points shop** with about 100 rewards (each name at the top shows that person's points), from picking the house music (10 pts) to a two-day trip (900 pts). A full day of chores is about 15 points and a week about 100, so small treats cost about a day of chores, fast food 60, outings 2–4 weeks, a free day 550 (about 5 weeks) and the trips 650 and 900. Small treats under 30 points are blue, bigger ones red, super special ones (150+) violet. Free time can go on anything, so it costs a little more than a set activity: 15 minutes 20, 30 minutes 30, 1 hour 45, 2 hours 75, 3 hours 85, 4 hours 98 (an hour of gaming or scrolling is 40). Each extra hour costs less than the one before. Each reward in Setup shows how many days of chores it takes.
+- **Points shop** with about 100 rewards (each name at the top shows that person's points), from picking the house music (10 pts) to a two-day trip (900 pts). A full day of chores is about 15 points and a week about 100, so small treats cost about a day of chores, fast food 60, outings 2–4 weeks, a free day 550 (about 5 weeks) and the trips 650 and 900. Small treats under 30 points are blue, bigger ones red, super special ones (150+) violet. Free time can go on anything, so it costs a little more than a set activity: 15 minutes 20, 30 minutes 30, 1 hour 45, 2 hours 70, 3 hours 85, 4 hours 98 (an hour of gaming or scrolling is 40). Each extra hour costs less than the one before. Each reward in Setup shows how many days of chores it takes.
 - **Shop lock**: your shop closes for a day after a day where you did less than 80% of your assigned tasks (ticked tasks waiting for review count). Days with no assigned tasks never close it, and the game master can switch it off for any day with the 🔒 / 🔓 button under the date (say, a day nobody plays).
 - **Fair limits**: every reward has a limit for **each person** (for example 3 power naps a week, 3 teas a week), so nobody can take unlimited naps and nobody uses up someone else's. New rewards start at 1 a week each. That goes for shared things like picking the movie too. Limits reset every week or month, and bought rewards expire.
 - **Leaderboard** (today / this week / last week / all time), weekly MVPs, 95 automatic badges (Birthday star, Party helper, Plant saviour, Cat lover, Busy bee, Unicorn, PowerPoint connoisseur, Drive-thru regular, Bossy boots, Lunch break hero, Creature of the night, Speedrunner…), holiday badges for Valentine's Day, Easter, Halloween, Christmas and New Year (Today shows a pill on those days), and special badges you hand out yourself.
@@ -27,6 +27,10 @@ A pastel chore lottery and points shop for a shared home, all in one file: `inde
 - **📜 Terms of service**: housemates see a short note each time they open the game and tap "I agree". Change the text (or turn it off) in Setup → Rules.
 - **🌙 Dark mode**: follows your phone's setting, or tap 🌙 / ☀️ at the top. Each phone picks its own.
 - **🧪 Test mode**: try everything on a copy (play as anyone, skip to the next day) without touching the real game. **💣 Delete everything** starts over from scratch.
+- **🐞 When something goes wrong**: a small note says so, with **Copy details** to send to whoever fixes the app. A housemate's phone also sends you a short report (no keys or links in it), and ⚙️ Setup → 🐞 Problems lists them. If one page breaks, the rest of the game keeps working, and a saved game that can't be opened is kept aside to download instead of being replaced.
+- **🕰️ Go back to an earlier save**: every change is saved online, and every save is kept. In ⚙️ Setup → 💾 Backup, look at how the game was earlier (today's and yesterday's saves, then each day's last save) and go back to it. Going back is a new save too, so you can change your mind.
+- **Stays quick**: days more than a week back keep only the tasks someone had (the ones nobody took aren't history), so a year of play stays around 1 MB, and bigger game files still load correctly.
+- **🔒 PIN for the watch link**: the plain link (for people who only watch) can ask for a PIN before it shows anything. Set it, change it or turn it off in ⚙️ Setup → ☁️ Sharing. Each device asks once and then remembers it. Housemates' own links and your own devices never ask. It keeps casual visitors out of the app, but the repo and its data file are still public on GitHub (the PIN itself is only stored scrambled).
 
 Everything (housemates, tasks and their points, rewards and their prices and limits, swap and shop rules, the terms of service) can be edited in the **Setup** tab. Rewards can also be added from the **Shop** tab.
 
@@ -38,7 +42,7 @@ Use **Setup → Backup** now and then to download a copy.
 ## Putting it online (no accounts needed for housemates)
 
 The game lives at **https://4zaleas.github.io/tidy-wish/** once GitHub Pages is on.
-Anyone who opens that link gets a read-only view that refreshes every few minutes (or when they tap ↻).
+Anyone who opens that link gets a read-only view that refreshes every few minutes (or when they tap ↻), after typing the watch PIN if one is set (⚙️ Setup → ☁️ Sharing).
 Your devices, and the housemates' own links (below), can change things.
 
 1. **Turn on Pages:** in this repo go to **Settings → Pages**. Under "Build and deployment" choose **Deploy from a branch**, pick **`main`** and **`/ (root)`**, then **Save**. After about a minute the link above works.
@@ -63,5 +67,9 @@ Their phones only write their actions to `inbox.json`. Your device checks it eve
 The link holds the key. Anyone who has it could play as that person, or change the game data if they know their way around GitHub. If a link ends up somewhere it shouldn't, delete that key on GitHub and make a new one.
 In the 🔗 window you can also give housemates a separate key, so you can replace theirs without touching yours.
 
-The game data (names, points, rewards) is public to anyone who finds the link or this repo, so nicknames are fine.
+The game data (names, points, rewards) is public to anyone who finds this repo, so nicknames are fine. The watch PIN only hides the app, not the files.
 It's saved as `data.json` on a separate `tidywish-data` branch, so the page isn't rebuilt every time you tick a task.
+
+## Checks before each update
+
+Every update to `index.html` gets a quick check in a real browser before it goes live (`tests/smoke.js`, run by GitHub from `.github/workflows/check.yml`): a new game starts, every tab opens, an old save still opens, and two weeks of random play in test mode don't break any rule. A failed check shows a red ✗ on the update. To make sure a broken update never reaches anyone, set **Settings → Pages → Source** to **GitHub Actions**: then the site is only published once the check has passed.

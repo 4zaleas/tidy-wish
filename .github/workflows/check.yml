@@ -37,8 +37,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         continue-on-error: true
         run: |
-          t=$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .build_type 2>/dev/null | head -n 1) || true
-          echo "type=${t:-unknown}" >> "$GITHUB_OUTPUT"
+          t=$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .build_type 2>&1 | head -n 1) || true
+          case "$t" in
+            workflow) echo "::notice title=Pages::Published by this workflow, only when the check passes" ;;
+            legacy) echo "::notice title=Pages::Published by GitHub from the main branch (Deploy from a branch)" ;;
+            *) echo "::warning title=Pages::Couldn't tell how the site is published, so this run didn't publish it: ${t:-no answer}"; t=unknown ;;
+          esac
+          echo "type=$t" >> "$GITHUB_OUTPUT"
   publish:
     needs: check
     if: needs.check.outputs.pages == 'workflow'

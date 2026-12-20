@@ -168,6 +168,7 @@ details>summary::-webkit-details-marker{display:none}
 details>summary::after{content:' ▾';color:var(--muted)}
 details[open]>summary::after{content:' ▴'}
 .setsec>summary{font-size:1.05rem}
+.grabroom{border-top:1.5px dashed var(--line)}.grabroom summary{display:flex;align-items:center;gap:8px;padding:10px 2px;cursor:pointer;font-weight:600;list-style:none}.grabroom summary::-webkit-details-marker{display:none}.grabroom summary::after{content:'▸';opacity:.5}.grabroom[open] summary::after{content:'▾'}
 .pickbtn{width:100%;margin-top:10px;display:flex;flex-direction:column;align-items:center;gap:2px}.pickbtn small{font-weight:400;opacity:.8;font-size:.75rem}
 .note{background:#fbf6fb;border-radius:12px;padding:10px 12px;font-size:.85rem;border:1.5px dashed var(--line)}
 code{background:#f4ecf3;padding:1px 6px;border-radius:6px;font-size:.85em;word-break:break-all}
@@ -385,7 +386,7 @@ const byRoom = list => Object.entries(groupBy(list, t => t.cat || 'Other')).sort
 const DEFAULT_TASKS = [
   ['Kitchen', 'Wash all the dishes', 5], ['Kitchen', 'Cook dinner', 5], ['Kitchen', 'Cook lunch', 4], ['Kitchen', 'Mop the kitchen floor', 3],
   ['Kitchen', 'Wipe the counters & stove', 2], ['Kitchen', 'Clean the microwave', 2], ['Kitchen', 'Throw out expired food (fridge & pantry)', 2],
-  ['Kitchen', 'Sweep the kitchen floor', 1], ['Kitchen', 'Put away the clean dishes', 1], ['Kitchen', 'Take out the trash & recycling', 1],
+  ['Kitchen', 'Sweep the kitchen floor', 1], ['Kitchen', 'Put away the clean dishes', 1], ['Kitchen', 'Take out the trash & recycling', 1, 'daily'],
   ['Dining room', 'Mop the dining room floor', 2], ['Dining room', 'Vacuum the dining room', 1], ['Dining room', 'Wipe the dining table', 1], ['Dining room', 'Dust the dining room', 1],
   ['Living room', 'Mop the living room floor', 3], ['Living room', 'Tidy the living room', 2], ['Living room', 'Vacuum the living room', 2],
   ['Living room', 'Dust the living room', 2], ['Living room', 'Tidy up the cables (TV & sofa)', 2],
@@ -601,7 +602,8 @@ function defaultSettings() {
   // rareAt / violetAt: the prices where a reward turns red and violet.
   // lockDays: after a day under goodPct % of their assigned tasks, a person's shop closes for this many days.
   // Letting go of an assigned task: small ones every swapSmallDays days, big ones (bigFrom+ pts) every swapBigDays.
-  return { cap: 15, goodPct: 80, lockDays: 1, weekStart: 1, rareAt: 30, violetAt: 150, swapSmallDays: 2, swapBigDays: 4, bigFrom: 4 };
+  // restToGrabs: after a draw, every lottery task nobody got goes to 🫧 Up for grabs.
+  return { cap: 15, goodPct: 80, lockDays: 1, weekStart: 1, rareAt: 30, violetAt: 150, swapSmallDays: 2, swapBigDays: 4, bigFrom: 4, restToGrabs: true };
 }
 // 📜 Shown to housemates each time they open the game. Change it in ⚙️ Setup → Rules (empty = never shown).
 const DEFAULT_TERMS = 'Not every single task you do around the house will give you points, sadly, but hopefully this point system motivates you a little.\n\nPenalties can still be applied if you\'re a jerk at home.';
@@ -610,7 +612,7 @@ const mkReward = ([emoji, name, cost, stock, refill, expiry, kind = 'normal', mi
   ({ id: uid(), emoji, name, cost, stock, refill, expiry, kind, ...(mins ? { mins } : {}), ...(stock != null && !house ? { each: true } : {}), on: true, left: stock, period: null });
 function defaultState() {
   return {
-    v: 10, updatedAt: 0, settings: defaultSettings(), people: [],
+    v: 11, updatedAt: 0, settings: defaultSettings(), people: [],
     tasks: DEFAULT_TASKS.map(([cat, name, pts, mode = 'draw']) => ({ id: uid(), cat, name, pts, mode })),
     rewards: DEFAULT_REWARDS.map(mkReward),
     days: {}, specials: [], spawnLog: {}, drawPicks: [], requests: [], processed: [], items: [], log: [],
@@ -637,6 +639,7 @@ function migrate(d) {
   if (v < 8) upgradeToV8(s);
   if (v < 9) upgradeToV9(s);
   if (v < 10) upgradeToV10(s);
+  if (v < 11) upgradeToV11(s);
   return s;
 }
 // Version 1 was a gacha. Bring in the priced shop,
@@ -688,6 +691,20 @@ function upgradeToV4(s, b) {
 // v7: fair limits in the shop. Rewards get a limit for each person (unlimited naps are over), shared evenings and
 // group outings stay one for the whole house, and prices are balanced (free time costs a bit more).
 // Matched by name; rewards you made yourself are left alone.
+// v11: taking out the trash is an every-day task now: it's in 🔁 Every day each day for anyone to grab, not in the lottery.
+// Days that already had it drawn for someone keep that one (so nobody does it twice), and past days stay as they were.
+function upgradeToV11(s) {
+  const t = s.tasks.find(x => x.name === 'Take out the trash & recycling' && x.mode === 'draw');
+  if (t) {
+    t.mode = 'daily'; delete t.owner;
+    const today = todayKey();
+    for (const [k, d] of Object.entries(s.days)) {
+      if (k < today || (d.tasks || []).some(x => x.src !== 'daily' && x.name === t.name)) d.daily = [...new Set([...(d.daily || []), t.id])];
+    }
+    s.drawPicks = (s.drawPicks || []).filter(id => id !== t.id);
+  }
+  s.v = 11;
+}
 // v10: prices levelled out. Cheap rewards cost about a day of chores, the big ones dropped so they're reachable
 // (free day 1000 → 550). Every reward has a limit now (no limit → 1 a week each, tea/coffee and videos 3 a week).
 // The trip is now a day trip, next to a new two-day trip, and fast food arrives.
@@ -902,6 +919,7 @@ const lotteryTasks = () => S.tasks.filter(t => t.mode === 'draw');
 // Lottery tasks plus picked ones fit under the daily cap. Tasks already on that day's board are hidden.
 const sameName = (a, b) => String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
 const onBoard = (k, name) => (S.days[k]?.tasks || []).some(t => t.src !== 'daily' && sameName(t.name, name));
+const openTwin = (k, name) => (S.days[k]?.tasks || []).find(t => !t.who && t.kind === 'open' && t.status === 'todo' && t.src !== 'daily' && sameName(t.name, name));
 const pickRoom = (k, pid) => S.settings.cap - autoLoad(k, pid) - sum((S.days[k]?.tasks || []).filter(t => t.who === pid && t.src === 'list'), t => t.pts);
 const specialTasks = () => S.tasks.filter(t => isSpecialMode(t.mode));
 const challengeTasks = () => S.tasks.filter(t => t.mode === 'challenge');
@@ -1228,7 +1246,7 @@ const openRequests = () => S.requests.filter(requestValid);
 /* ---------- task lottery ---------- */
 // Biggest tasks first, each to whoever has the least load and still fits under the cap.
 // Ties are random, and we avoid giving someone the exact task they had yesterday when possible.
-// Whatever doesn't fit goes to "Up for grabs".
+// Whatever doesn't fit goes to "Up for grabs" (and, with restToGrabs, so does every lottery task that wasn't drawn).
 function drawTasks(k, present, chosen) {
   const cap = S.settings.cap, load = {};
   present.forEach(id => { load[id] = autoLoad(k, id); });
@@ -1539,6 +1557,22 @@ function applyEvent(ev) {
   }
   return nope('this app is out of date');
 }
+// Put tasks on a day's board. One already waiting in 🫧 Up for grabs is moved instead of added twice.
+function placeTasks(k, list, extra = false) {
+  const day = getDay(k);
+  for (const c of list) {
+    const twin = openTwin(k, c.name);
+    if (twin && !c.who) continue;
+    if (twin) { twin.who = c.who; twin.kind = extra ? 'extra' : 'auto'; continue; }
+    const t = mkTask(c); if (c.who && extra) t.kind = 'extra'; day.tasks.push(t);
+  }
+}
+// After a draw: every lottery task that isn't on that day's board yet goes to 🫧 Up for grabs.
+function restToGrabs(k) {
+  const rest = lotteryTasks().filter(t => !onBoard(k, t.name));
+  placeTasks(k, rest.map(t => ({ name: t.name, pts: t.pts, cat: t.cat })));
+  return rest.length;
+}
 // Shared by the game master's buttons and housemates' phones.
 function acceptSwap(r, at = Date.now()) {
   if (!requestValid(r)) { r.status = 'stale'; return nope('one of the tasks changed, so the swap is off'); }
@@ -1746,13 +1780,23 @@ function viewToday() {
   for (const p of activePeople().slice().sort((a, b) => (b.id === mid) - (a.id === mid))) h += personDayCard(p, day, k);
   if (admin) h += `<button class="addcard" data-act="quickAdd">＋ Add a housemate</button>`;
   h += dailySection(k, day);
-  const open = day.tasks.filter(t => !t.who && t.src !== 'daily');
-  h += `<section class="card"><h3>🫧 Up for grabs <small>extra tasks anyone can pick</small></h3>
-    ${open.length ? open.map(t => taskRow(t, k, true)).join('') : `<p class="muted small">Nothing here. Tasks that didn't fit under anyone's ${S.settings.cap}-pt limit in the draw, or that someone let go, show up here.</p>`}
-    ${isPlayer() && canPlayDay(k) && lotteryTasks().length ? `<p class="small" style="margin:10px 0 0">Want something else? <button class="btn sm sky" data-act="pPickList" data-k="${k}">📋 Pick from the task list</button></p>` : ''}</section>`;
+  h += grabsSection(k, day);
   h += challengesSection(k, day);
   h += specialsSection(k);
   return h;
+}
+// 🫧 Tasks on the board that nobody has. After a draw that's every lottery task nobody got, so a long list is grouped by room.
+function grabsSection(k, day) {
+  const open = day.tasks.filter(t => !t.who && t.src !== 'daily'), pickable = lotteryTasks().some(t => !onBoard(k, t.name));
+  const rows = list => list.slice().sort((a, b) => b.pts - a.pts || a.name.localeCompare(b.name)).map(t => taskRow(t, k, true)).join('');
+  const body = !open.length ? `<p class="muted small">Nothing here yet. After the 🎱 draw, every task nobody got shows up here, and so do tasks someone lets go.</p>`
+    : open.length <= 8 ? rows(open)
+    : `<p class="small muted" style="margin:0 0 4px">${plural(open.length, 'task')}, ${sum(open, t => t.pts)} pts in all. Tap a room to see them.</p>` + byRoom(open).map(([c, list]) => {
+        const pts = list.map(t => t.pts), lo = Math.min(...pts), hi = Math.max(...pts);
+        return `<details class="grabroom" data-room="${esc(c)}" ${ui.grabsOpen?.[c] ? 'open' : ''}><summary><span class="grow">${esc(roomLabel(c))}</span><small class="muted">${plural(list.length, 'task')} · ${lo === hi ? plural(lo, 'pt') : `${lo}–${hi} pts`}</small></summary>${rows(list)}</details>`;
+      }).join('');
+  const more = isPlayer() && canPlayDay(k) && pickable ? `<p class="small" style="margin:10px 0 0">Want something else? <button class="btn sm sky" data-act="pPickList" data-k="${k}">📋 Pick from the task list</button></p>` : '';
+  return `<section class="card" id="grabs"><h3>🫧 Up for grabs <small>extra tasks anyone can pick</small></h3>${body}${more}</section>`;
 }
 // 🔓 The game master can switch the shop lock off for a day (say, a day nobody plays). Days with no tasks never lock it anyway.
 function lockPill(k, day) {
@@ -1794,12 +1838,16 @@ function personDayCard(p, day, k) {
     ${extra.length ? `<div class="sub">Extras</div>${extra.map(t => taskRow(t, k)).join('')}` : ''}
     ${routine.length ? `<div class="sub">🔁 Every day</div>${routine.map(t => taskRow(t, k)).join('')}` : ''}
     ${sps.length ? `<div class="sub">⭐ Special tasks</div>${sps.map(s => specialRow(s, k, true)).join('')}` : ''}
-    ${you && canPlayDay(k) && lotteryTasks().length ? pickButton(k, p) : ''}
+    ${you && canPlayDay(k) ? pickButton(k, p) : ''}
     ${waiting ? `<p class="small muted" style="margin:6px 0 0">⏳ ${plural(waiting, 'tick')} waiting for the game master's check · +${waitPts} pts once approved</p>` : ''}
   </section>`;
 }
 function pickButton(k, p) {
   const room = pickRoom(k, p.id), none = !hasCardTasks(k, p.id);
+  if (!lotteryTasks().some(t => !onBoard(k, t.name))) { // everything is on the board already: point at Up for grabs
+    const open = (S.days[k]?.tasks || []).filter(t => !t.who && t.src !== 'daily').length;
+    return open ? `<button class="btn ${none ? 'sky' : ''} pickbtn" data-act="goGrabs">🫧 ${none ? 'No tasks? Grab one from Up for grabs' : 'Grab more from Up for grabs'}<small>${plural(open, 'task')} waiting</small></button>` : '';
+  }
   return `<button class="btn ${none ? 'sky' : ''} pickbtn" data-act="pPickList" data-k="${k}">📋 ${none ? 'No tasks? Pick one from the task list' : 'Pick another task from the list'}<small>${room > 0 ? `room for ${room} more pts today` : `full for today (${S.settings.cap} pts)`}</small></button>`;
 }
 const hasCardTasks = (k, pid) => (S.days[k]?.tasks || []).some(t => t.who === pid && t.src !== 'daily');
@@ -2103,7 +2151,7 @@ function rulesCard() {
   return `<section class="card"><h3>📏 How it works</h3><ul class="small rules">
     <li>🎱 Each day everyone gets up to ${st.cap} pts of tasks from the lottery (or the game master assigns them).</li>
     <li>✅ Tick off your tasks when they're done. The game master checks them (⏳): the points come in once they're approved, and a task that isn't really done goes back on your list.</li>
-    <li>🙋 Want more? Grab tasks from 🫧 Up for grabs, 🔁 Every day and ⭐ Special tasks, or pick any task from the 📋 task list (drawn plus picked tasks fit under the daily limit). They go on your own list, and work the same way: tick, check, points. 💪 Personal challenges are tiny bonuses.</li>
+    <li>🙋 Want more? Grab tasks from 🫧 Up for grabs (after the draw, every task nobody got is there), 🔁 Every day and ⭐ Special tasks. On days without a draw, pick any task from the 📋 task list (drawn plus picked tasks fit under the daily limit). They go on your own list, and work the same way: tick, check, points. 💪 Personal challenges are tiny bonuses.</li>
     <li>🤝 Swapping with a housemate is free: ask, and they say yes or no. Taking a task worth the same or more from Up for grabs is free too.</li>
     <li>🫳 Letting go of an assigned task (or taking a smaller one): small tasks once every ${plural(st.swapSmallDays, 'day')}, big ones (${st.bigFrom}+ pts) once every ${plural(st.swapBigDays, 'day')}.</li>
     ${st.lockDays > 0 ? `<li>🔒 Your shop closes for ${plural(st.lockDays, 'day')} after a day where you did less than ${st.goodPct}% of your assigned tasks. Days with no assigned tasks, or that the game master marks 🔓, never close it.</li>` : ''}
@@ -2174,7 +2222,9 @@ function renderDraw() {
     ${d.custom.map(c => `<div class="pickrow"><span class="grow">${esc(c.name)}</span><span class="pts">${c.pts}</span><button class="icon sm" data-act="drawDelCustom" data-id="${c.id}" aria-label="Remove">✕</button></div>`).join('')}
     <div class="row gap" style="margin-top:6px"><input id="dc-name" placeholder="e.g. Clean the balcony" class="grow" maxlength="60"><input id="dc-pts" type="number" min="1" max="${MAX_NORMAL}" value="2" style="width:72px" aria-label="Points"></div>
     <div class="row gap between wrap" style="margin-top:8px"><label class="row gap small"><input type="checkbox" id="dc-save"> Save to task list</label><button class="btn sm" data-act="drawAddCustom">＋ Add</button></div>
-    <div class="drawsum"><div id="drawsum" class="small">${drawSummary()}</div><button class="btn big pink" data-act="drawSpin" style="width:100%;margin-top:8px">🎱 Spin the lottery!</button></div>`, 'wide', true);
+    <div class="drawsum"><div id="drawsum" class="small">${drawSummary()}</div>
+      <label class="row gap small" style="margin-top:6px"><input type="checkbox" data-change="drawRest" ${st.restToGrabs !== false ? 'checked' : ''}> 🫧 Put every other lottery task in Up for grabs, so anyone can pick it</label>
+      <button class="btn big pink" data-act="drawSpin" style="width:100%;margin-top:8px">🎱 Spin the lottery!</button></div>`, 'wide', true);
 }
 function drawPreviewHTML() {
   const pv = ui.draw.preview, st = S.settings, k = ui.date;
@@ -2183,6 +2233,7 @@ function drawPreviewHTML() {
   return `${sheetHead('🎉 The lottery has spoken!')}
     ${drawPresent().map(id => { const p = person(id), list = by[id] || []; return `<div class="card mini person" style="--pc:${esc(p.color)}"><div class="phead">${avatar(p, true)}<b class="grow">${esc(p.name)}</b><span class="pts">${autoLoad(k, id) + sum(list, t => t.pts)}/${st.cap}</span></div>${list.map(shown).join('') || '<p class="muted small">No new tasks</p>'}</div>`; }).join('')}
     ${by[''] ? `<div class="card mini"><b>🫧 Up for grabs</b>${by[''].map(shown).join('')}</div>` : ''}
+    ${st.restToGrabs !== false ? (n => n ? `<p class="small muted">🫧 And the other ${plural(n, 'lottery task')} go to Up for grabs, for anyone to pick.</p>` : '')(lotteryTasks().filter(t => !onBoard(k, t.name) && !pv.some(c => sameName(c.name, t.name))).length) : ''}
     <div class="row gap wrap" style="margin-top:14px"><button class="btn" data-act="drawBack">← Edit</button><button class="btn big lav" data-act="drawSpin">🔁 Spin again</button><button class="btn big pink" data-act="drawConfirm">✓ Confirm</button></div>`;
 }
 
@@ -2616,11 +2667,12 @@ const A = {
   },
   drawClear: () => { ui.draw.sel = {}; renderDraw(); },
   drawConfirm: () => {
-    const pv = ui.draw.preview, day = getDay(ui.date);
-    pv.forEach(c => day.tasks.push(mkTask(c)));
+    const pv = ui.draw.preview;
+    placeTasks(ui.date, pv);
+    const rest = S.settings.restToGrabs !== false ? restToGrabs(ui.date) : 0;
     S.drawPicks = Object.keys(ui.draw.sel).filter(id => ui.draw.sel[id]);
-    log(null, `${plural(pv.length, 'task')} drawn for ${fmtShort(ui.date)}`, '🎱');
-    ui.draw = null; closeModal(); save(); toast('Tasks assigned! ✨');
+    log(null, `${plural(pv.length, 'task')} drawn for ${fmtShort(ui.date)}${rest ? `, ${plural(rest, 'other task')} put up for grabs` : ''}`, '🎱');
+    ui.draw = null; closeModal(); save(); toast(rest ? `Tasks assigned! ✨ The other ${rest} are up for grabs 🫧` : 'Tasks assigned! ✨');
   },
   openAssign: () => assignModal(),
   openAssignFor: d => assignModal(d.id),
@@ -2634,8 +2686,8 @@ const A = {
   asDel: d => { ui.assign.custom = ui.assign.custom.filter(c => c.id !== d.id); renderAssign(); },
   assignGo: () => {
     const a = ui.assign, ch = assignChosen(); if (!ch.length) return toast('Pick at least one task');
-    const p = a.to && person(a.to), day = getDay(ui.date);
-    ch.forEach(c => { const t = mkTask({ ...c, who: p ? p.id : null }); if (p && a.kind === 'extra') t.kind = 'extra'; day.tasks.push(t); });
+    const p = a.to && person(a.to);
+    placeTasks(ui.date, ch.map(c => ({ ...c, who: p ? p.id : null })), a.kind === 'extra');
     log(p ? p.id : null, p ? `got ${plural(ch.length, 'task')} from the game master${a.kind === 'extra' ? ' as extras' : ''}` : `${plural(ch.length, 'task')} put up for grabs`, '✋');
     ui.assign = null; closeModal(); save(); toast(p ? `Assigned to ${p.name} ✋` : 'Up for grabs 🫧');
   },
@@ -3004,6 +3056,7 @@ const A = {
   pTaskMenu: d => playerTaskMenu(d.k, d.id),
   pLetGo: d => { const src = findTask(d.k, d.id)?.src; if (dispatch('letgo', { k: d.k, task: d.id })) { closeModal(); toast(src === 'daily' ? 'It\'s back in 🔁 Every day 🫳' : src === 'list' ? 'Put back on the list ↩' : 'It\'s up for grabs now 🫳'); } },
   pPickList: d => pickModal(d.k),
+  goGrabs: () => { const g = $('#grabs'); if (!g) return; g.querySelectorAll('details').forEach(x => { x.open = true; ui.grabsOpen = { ...ui.grabsOpen, [x.dataset.room]: true }; }); g.scrollIntoView({ behavior: reduceMotion() ? 'auto' : 'smooth', block: 'start' }); },
   pPick: d => { const t = S.tasks.find(x => x.id === d.id); if (dispatch('pick', { k: d.k, tid: d.id })) { pickModal(d.k); toast(`“${t?.name || 'It'}” is on your card now 🙋`); } },
   pSwapPick: d => swapModal(d.k, d.id, true),
   pSwapAsk: d => {
@@ -3069,6 +3122,7 @@ const A = {
 };
 
 const C = { // change handlers
+  drawRest: el => { S.settings.restToGrabs = el.checked; },
   drawSel: el => { ui.draw.sel[el.dataset.id] = el.checked; $('#drawsum').innerHTML = drawSummary(); },
   asSel: el => { ui.assign.sel[el.dataset.id] = el.checked; $('#assum').innerHTML = assignSummary(); },
   tpMode: el => {
@@ -3108,6 +3162,8 @@ document.addEventListener('click', e => {
   fn(el.dataset, el, e);
 });
 document.addEventListener('input', e => { const k = e.target.dataset?.input; if (k) I[k]?.(e.target, e); });
+// Rooms opened in 🫧 Up for grabs stay open when the page redraws (say, after grabbing one).
+document.addEventListener('toggle', e => { const d = e.target; if (d.matches?.('details.grabroom')) ui.grabsOpen = { ...ui.grabsOpen, [d.dataset.room]: d.open }; }, true);
 document.addEventListener('change', e => { const el = e.target.closest('[data-change]'); if (el) C[el.dataset.change]?.(el, e); });
 document.addEventListener('toggle', e => { const s = e.target.dataset?.sec; if (s) ui.setupOpen[s] = e.target.open; }, true);
 document.addEventListener('keydown', e => {

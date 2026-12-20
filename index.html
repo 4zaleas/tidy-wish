@@ -64,7 +64,11 @@ a.btn{display:inline-block;text-decoration:none;color:var(--ink)}
 .chips.wrap{flex-wrap:wrap;overflow:visible}
 .chip{border:1.5px solid var(--line);background:#fff;border-radius:999px;padding:7px 14px;font-weight:800;white-space:nowrap}
 .chip small{color:var(--muted);font-weight:700}
+.chip.daychip{display:inline-flex;align-items:center;gap:6px;cursor:pointer}.chip.daychip input{width:auto;margin:0}
 .chip.on{background:var(--pc,var(--pink));border-color:transparent;box-shadow:inset 0 0 0 2px rgba(75,64,98,.14)}
+.pill.bdaypill{background:var(--pink)}
+.goalbar{height:14px;border-radius:999px;background:var(--line);overflow:hidden;margin-top:6px}.goalbar i{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,var(--sage),var(--sky));transition:width .5s}
+.goal.reached .goalbar i{background:linear-gradient(90deg,var(--butter),var(--pink))}
 .pill{display:inline-block;background:var(--butter);border-radius:999px;padding:2px 10px;font-size:.75rem;font-weight:800;border:0}
 .pill.lockpill{background:transparent;border:1.5px dashed var(--line);color:var(--muted);cursor:pointer}.pill.lockpill.on{background:var(--sage);border-style:solid;color:var(--ink)}
 .tag{display:inline-block;border-radius:999px;padding:1px 9px;font-size:.74rem;font-weight:800;white-space:nowrap}
@@ -343,6 +347,7 @@ function ago(ms) { const s = (Date.now() - ms) / 1000; if (s < 60) return 'just 
 /* ---------- constants & starter content ---------- */
 const LS_KEY = 'tidywish.state.v1', LS_VIEW = 'tidywish.viewcache.v1', LS_CLOUD = 'tidywish.cloud.v1', LS_PIN = 'tidywish.pin', SS_UNLOCK = 'tidywish.unlocked';
 const LS_THEME = 'tidywish.theme.v1', LS_HELLO = 'tidywish.hello.v1', LS_PHONEHINT = 'tidywish.phonehint.v1';
+const LS_SEEN = 'tidywish.seen.v1', LS_RECAP = 'tidywish.recap.v1';
 const LS_OUTBOX = 'tidywish.outbox.v1', LS_TEST = 'tidywish.testgame.v1', LS_TESTCFG = 'tidywish.test.v1';
 const DATA_BRANCH = 'tidywish-data', DATA_PATH = 'data.json', INBOX_PATH = 'inbox.json';
 // 🧪 Test mode: a sandbox copy of the game with a pretend date. Nothing in it is saved online.
@@ -364,12 +369,19 @@ const KINDS = { normal: 'Normal reward', time: '⏱️ Free time (minutes)', fre
 const MODES = {
   draw: '🎱 In the daily lottery',
   daily: '🔁 Every day, up for grabs (not in the lottery)',
+  weekdays: '📅 On certain weekdays, up for grabs',
   challenge: '💪 Personal challenge (anyone, every day)',
   week: '⭐ Special: every week, up for grabs',
   month: '⭐ Special: every month, up for grabs',
   manual: '⭐ Special: only when I put it up',
 };
 const SPECIAL_MODES = ['week', 'month', 'manual'];
+// 📅 Weekday tasks work like every-day ones (they show up in 🔁 Every day), but only on the days picked.
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const routineMode = m => m === 'daily' || m === 'weekdays';
+const routineOn = (t, k) => t.mode === 'daily' || (t.mode === 'weekdays' && (t.days || []).includes(parseKey(k).getDay()));
+const weekOrder = () => [0, 1, 2, 3, 4, 5, 6].map(i => (i + (S.settings.weekStart || 0)) % 7);
+const daysText = t => weekOrder().filter(d => (t.days || []).includes(d)).map(d => WEEKDAYS[d]).join(' · ');
 const isSpecialMode = m => SPECIAL_MODES.includes(m);
 // Personal challenges are worth almost nothing on purpose: they're there for the habit.
 const ptsRange = m => isSpecialMode(m) ? [SPECIAL_MIN, SPECIAL_MAX] : m === 'challenge' ? [0, 2] : [1, MAX_NORMAL];
@@ -655,6 +667,8 @@ const BADGES = [
   // and a couple of funny ones
   { e: '🍀', n: 'Lucky break', d: 'Every one of your tasks got excused, and it still counted as a perfect day', t: s => s.lucky },
   { e: '🔄', n: 'Comeback kid', d: 'A good day right after a day under the limit', t: s => s.comeback },
+  { e: '🎂', n: 'Birthday star', d: 'Celebrate your birthday in the game', t: s => s.bday },
+  { e: '🧁', n: 'Party helper', d: 'Do a task on a housemate\'s birthday', t: s => s.partyHelper },
 ];
 // How many times someone bought a reward whose name matches (and doesn't match `not`).
 const nb = (s, re, not) => s.boughtNames.filter(n => re.test(n) && !(not && not.test(n))).length;
@@ -666,6 +680,12 @@ function easterKey(y) { // the Sunday, by the Gregorian computus
   const n = h + l - 7 * m + 114;
   return `${y}-${String(Math.floor(n / 31)).padStart(2, '0')}-${String(n % 31 + 1).padStart(2, '0')}`;
 }
+// 🎂 Birthdays are 'MM-DD' (no year). On the day: a free day and a gift of BDAY_GIFT points, once a year.
+const BDAY_GIFT = 50;
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const bdayOf = p => /^\d\d-\d\d$/.test(p?.bday || '') ? p.bday : null;
+const birthdaysOn = k => S.people.filter(p => p.active !== false && bdayOf(p) === k.slice(5));
+const fmtBday = b => { const [m, d] = b.split('-').map(Number); return `${MONTHS[m - 1]} ${d}`; };
 function holidayOf(k) {
   const md = k.slice(5), sun = easterKey(+k.slice(0, 4));
   if (md === '02-14') return 'valentine';
@@ -690,10 +710,10 @@ const mkReward = ([emoji, name, cost, stock, refill, expiry, kind = 'normal', mi
   ({ id: uid(), emoji, name, cost, stock, refill, expiry, kind, ...(mins ? { mins } : {}), ...(stock != null && !house ? { each: true } : {}), on: true, left: stock, period: null });
 function defaultState() {
   return {
-    v: 12, updatedAt: 0, settings: defaultSettings(), people: [],
+    v: 13, updatedAt: 0, settings: defaultSettings(), people: [],
     tasks: DEFAULT_TASKS.map(([cat, name, pts, mode = 'draw', each]) => ({ id: uid(), cat, name, pts, mode, ...(each ? { each: true } : {}) })),
     rewards: DEFAULT_REWARDS.map(mkReward),
-    days: {}, specials: [], spawnLog: {}, drawPicks: [], requests: [], processed: [], items: [], log: [],
+    days: {}, specials: [], spawnLog: {}, drawPicks: [], requests: [], processed: [], items: [], log: [], goal: null, goalsDone: [],
   };
 }
 function migrate(d) {
@@ -719,6 +739,7 @@ function migrate(d) {
   if (v < 10) upgradeToV10(s);
   if (v < 11) upgradeToV11(s);
   if (v < 12) upgradeToV12(s);
+  if (v < 13) upgradeToV13(s);
   return s;
 }
 // Version 1 was a gacha. Bring in the priced shop,
@@ -789,6 +810,12 @@ const V12_PRICES = [
   ["3 hours of free time", 70, 75],
   ["4 hours of free time", 90, 95],
 ];
+// v13: the housemates' birthdays (day and month), matched by name, unless one is set already.
+const V13_BDAYS = { k: '09-02', danny: '01-30', h: '03-29' };
+function upgradeToV13(s) {
+  for (const p of s.people) { const b = V13_BDAYS[String(p.name).trim().toLowerCase()]; if (b && !p.bday) p.bday = b; }
+  s.v = 13;
+}
 // v12: 10 new rewards (fixed ids, so every phone makes the same ones), unless a reward with that name is there already.
 const V12_REWARDS = ['Make someone go to the doctor!', 'Make someone go to the office', 'Make someone dress up today', 'Play dice games together (you pick the game)',
   'Play card games together (you pick the game)', 'Order healthy takeout, just for you (poke, salad, sushi…)', 'Order takeout of your choice, just for you',
@@ -1149,6 +1176,65 @@ function rangeStats(from, to) {
   }
   return out;
 }
+// 🏆 House goal: every point anyone earns from chores (once approved) also fills a shared pot, plus any bonus
+// the game master adds. Nobody loses their own points.
+function goalPts(g = S.goal) {
+  if (!g) return 0; const t = todayKey(); let n = g.bonus || 0;
+  for (const k of allDayKeys()) {
+    if (k < g.from || k > t) continue;
+    for (const x of dayTaskList(k)) if (x.who && x.status === 'done') n += x.pts;
+    for (const m of Object.values(S.days[k]?.ch || {})) n += sum(paidCh(m), c => c.pts || 0);
+  }
+  return Math.max(0, n);
+}
+const houseWeekPts = () => { const st = rangeStats(addDays(todayKey(), -13), todayKey()); return Math.round(sum(Object.values(st), x => x.pts) / 2); };
+// 📰 The first two days of a week, Today shows how last week went (each device can close it).
+function recapCard() {
+  const t = todayKey(), ws = weekStartKey(t);
+  if (ui.date !== t || t > addDays(ws, 1) || store.getItem(LS_RECAP) === ws) return '';
+  const from = addDays(ws, -7), to = addDays(ws, -1), st = rangeStats(from, to), ppl = activePeople();
+  const tasks = sum(ppl, p => st[p.id].done); if (!tasks) return '';
+  const pts = sum(ppl, p => st[p.id].pts), max = Math.max(...ppl.map(p => st[p.id].done)), mvp = ppl.filter(p => st[p.id].done === max);
+  const mv = weeklyMVPs(), before = mv.filter(m => m.week < from);
+  const newBadges = p => { const had = new Set(BADGES.filter(b => b.t(badgeStats(p.id, before, addDays(from, -1)))).map(b => b.n)); const now = badgeStats(p.id, mv, to); return BADGES.filter(b => b.t(now) && !had.has(b.n)); };
+  const inWeek = at => { const k = dkey(new Date(at)); return k >= from && k <= to; };
+  const sp = S.specials.filter(x => x.status === 'done' && x.review !== 'pending' && x.doneDay >= from && x.doneDay <= to).length;
+  const bought = S.items.filter(i => i.src === 'shop' && i.status !== 'refunded' && i.at && inWeek(i.at)).length;
+  const perfect = p => { let n = 0; for (let k = from; k <= to; k = addDays(k, 1)) if (perfectDay(p.id, k)) n++; return n; };
+  const rows = ppl.slice().sort((a, b) => st[b.id].done - st[a.id].done || st[b.id].pts - st[a.id].pts).map(p => { const nb = newBadges(p), pf = perfect(p);
+    return `<div class="lrow">${avatar(p, true)}<span class="grow small"><b>${esc(p.name)}</b> <span class="muted">· ${plural(st[p.id].done, 'task')} · ${st[p.id].pts} pts${pf ? ` · ${plural(pf, 'perfect day')} 💯` : ''}</span>${nb.length ? `<br><span title="${esc(nb.map(b => b.n).join(', '))}">🏅 new: ${nb.map(b => `${b.e} ${esc(b.n)}`).join(', ')}</span>` : ''}</span></div>`; }).join('');
+  return `<section class="card recap"><div class="row between gap"><h3 style="margin:0">📰 Last week <small>${esc(fmtShort(from))} – ${esc(fmtShort(to))}</small></h3><button class="icon sm" data-act="recapHide" aria-label="Close the recap">✕</button></div>
+    <p class="small" style="margin:6px 0">👑 <b>${mvp.map(p => esc(p.name)).join(' & ')}</b> did the most (${plural(max, 'task')}). Together: 🧹 ${plural(tasks, 'task')} · ✨ ${pts} pts${sp ? ` · ⭐ ${plural(sp, 'special')}` : ''}${bought ? ` · 🛍️ ${plural(bought, 'reward')} bought` : ''}</p>
+    ${rows}<button class="btn sm sky" data-act="recapBoard" style="margin-top:8px">🏆 See it on the Board</button></section>`;
+}
+function goalHistory() {
+  const list = S.goalsDone || []; if (!list.length) return '';
+  return `<details style="margin-top:10px"><summary class="small">🏆 Goals reached (${list.length})</summary>${list.map(g => `<div class="lrow"><span class="e">${esc(g.emoji)}</span><span class="grow small"><b>${esc(g.name)}</b> <span class="muted">· ${g.target} pts · ${esc(fmtShort(dkey(new Date(g.doneAt))))}</span></span></div>`).join('')}</details>`;
+}
+function goalCard(compact = false) {
+  const g = S.goal, admin = isAdmin();
+  if (!g) return admin && !compact ? `<section class="card goal"><h3>🏆 House goal</h3><p class="small muted" style="margin-top:0">A group reward you all work towards together. Every point anyone earns from chores also fills the pot, and nobody loses their own points.</p>
+    <button class="btn sky" data-act="goalEdit">＋ Set a house goal</button>${goalHistory()}</section>` : '';
+  const n = goalPts(g), pct = Math.min(100, Math.round(n / g.target * 100)), done = n >= g.target;
+  return `<section class="card goal ${done ? 'reached' : ''}"><div class="row between gap"><h3 style="margin:0">🏆 House goal <small>all of us together</small></h3>${admin ? '<button class="icon sm" data-act="goalEdit" aria-label="Edit the house goal">✏️</button>' : ''}</div>
+    <p style="margin:6px 0"><span style="font-size:1.4rem">${esc(g.emoji)}</span> <b>${esc(g.name)}</b></p>
+    <div class="goalbar" role="progressbar" aria-valuemin="0" aria-valuemax="${g.target}" aria-valuenow="${Math.min(n, g.target)}"><i style="width:${pct}%"></i></div>
+    <p class="small" style="margin:6px 0 0"><b>${n} / ${g.target} pts</b> · ${done ? '🎉 You did it! Time to enjoy it' : `${g.target - n} to go`} <span class="muted">· since ${esc(fmtShort(g.from))}</span></p>
+    ${done && admin ? '<button class="btn sage" data-act="goalDone" style="margin-top:8px">✓ We had it! Put it in the history</button>' : ''}
+    ${compact ? '' : goalHistory()}</section>`;
+}
+function goalModal() {
+  const g = S.goal, wk = houseWeekPts();
+  openModal(`${sheetHead(g ? '🏆 Edit the house goal' : '🏆 New house goal')}
+    <div class="row gap"><div style="width:80px"><label class="f">Emoji</label><input id="hg-e" value="${esc(g?.emoji || '🍟')}" maxlength="4"></div>
+      <div class="grow"><label class="f">The group reward</label><input id="hg-n" value="${esc(g?.name || '')}" maxlength="60" placeholder="e.g. Group fast food dinner"></div></div>
+    <div class="grid2"><div><label class="f">Target (points)</label><input id="hg-t" type="number" min="10" step="10" value="${g?.target || 400}"></div>
+      <div><label class="f">Counting from</label><input id="hg-f" type="date" value="${g?.from || todayKey()}" max="${todayKey()}"></div></div>
+    <p class="small muted">${wk ? `Lately the house earns about ${wk} pts a week together.` : 'Every point anyone earns from chores counts.'} Points waiting for your check count once you approve them.</p>
+    ${g ? `<label class="f">Add or take away points <span class="muted small">(${g.bonus ? `${g.bonus > 0 ? '+' : ''}${g.bonus} so far` : 'none so far'})</span></label>
+      <div class="row gap"><input id="hg-b" type="number" value="0" style="width:110px"><span class="small muted">e.g. 20 for a big group effort, or −10</span></div>` : ''}
+    <div class="row gap wrap" style="margin-top:14px"><button class="btn big pink" data-act="goalSave">${g ? 'Save' : 'Start the goal'}</button>${g ? '<button class="btn danger" data-act="goalDel">Remove</button>' : ''}</div>`);
+}
 function weeklyMVPs() {
   const weeks = {};
   for (const k of allDayKeys()) { const w = weekStartKey(k); weeks[w] ||= {}; for (const t of dayTaskList(k)) if (t.who && t.status === 'done') weeks[w][t.who] = (weeks[w][t.who] || 0) + 1; }
@@ -1159,13 +1245,14 @@ function weeklyMVPs() {
   }
   return res;
 }
-function badgeStats(pid, mvps) {
-  const p = person(pid), today = todayKey();
-  const bought = S.items.filter(i => i.pid === pid && i.src === 'shop' && i.status !== 'refunded');
+function badgeStats(pid, mvps, until = todayKey()) { // until: the badges as they were at the end of that day
+  const p = person(pid), today = until;
+  const bought = S.items.filter(i => i.pid === pid && i.src === 'shop' && i.status !== 'refunded' && (!i.at || dkey(new Date(i.at)) <= until));
   const s = { done: 0, extras: 0, specials: 0, perfectDays: 0, maxExtrasDay: 0, bestStreak: 0, mvps: 0, routine: 0, challenges: 0, cat: {}, topic: {}, maxDay: 0, weekend: 0, daysActive: 0, early: false, late: false,
     swaps: p.swapCount || 0, peak: p.peak || 0, buys: bought.length, bigBuys: bought.filter(i => i.tier === 'violet').length, spent: sum(bought, i => i.cost || 0),
     boughtNames: bought.map(i => i.name || ''), freeDays: bought.filter(i => i.kind === 'freeday').length,
-    monthlySp: 0, maxSpDay: 0, midday: 0, golden: 0, earlyN: 0, lateN: 0, speedrun: false, justInTime: false, hol: new Set(), lucky: false, comeback: false };
+    monthlySp: 0, maxSpDay: 0, midday: 0, golden: 0, earlyN: 0, lateN: 0, speedrun: false, justInTime: false, hol: new Set(), lucky: false, comeback: false,
+    bday: !!p.bdayGift || Object.values(S.days).some(d => d.bday?.[pid]), partyHelper: false };
   let prev = null; // the day before, for the comeback badge
   const tplCat = Object.fromEntries(S.tasks.map(t => [t.id, t.cat]));
   const perTask = {}; let streak = 0;
@@ -1191,6 +1278,7 @@ function badgeStats(pid, mvps) {
     s.challenges += paidCh(S.days[k]?.ch?.[pid]).length;
     s.maxExtrasDay = Math.max(s.maxExtrasDay, ex); s.maxDay = Math.max(s.maxDay, n); s.maxSpDay = Math.max(s.maxSpDay, sp);
     if (n) { const hol = holidayOf(k); if (hol) s.hol.add(hol); }
+    if (n && S.people.some(q => q.id !== pid && bdayOf(q) === k.slice(5))) s.partyHelper = true;
     if (n) { s.daysActive++; if ([0, 6].includes(parseKey(k).getDay())) s.weekend += n; }
     const di = dayInfo(pid, k);
     if (di) {
@@ -1288,14 +1376,14 @@ function ensureSpecials() {
 // Every-day tasks (cats, plants…) are put in "Every day" once per day, for whoever does them.
 function ensureDaily(k) {
   const day = S.days[k], have = new Set(day?.daily || []);
-  const add = S.tasks.filter(t => t.mode === 'daily' && !have.has(t.id));
+  const add = S.tasks.filter(t => routineOn(t, k) && !have.has(t.id));
   if (!add.length) return false;
   const d = getDay(k); d.daily = [...(d.daily || []), ...add.map(t => t.id)];
   add.forEach(t => { const who = dailyOwner(t); d.tasks.push({ id: `d${t.id}${k.replace(/-/g, '')}`, tid: t.id, name: t.name, cat: t.cat, pts: t.pts, status: 'todo', who, kind: who ? 'extra' : 'open', src: 'daily' }); });
   return true;
 }
 // Who an every-day task belongs to (set in ⚙️ Setup → Tasks), or null when anyone can grab it.
-const dailyOwner = t => { const o = t.mode === 'daily' && t.owner && person(t.owner); return o && o.active !== false ? o.id : null; };
+const dailyOwner = t => { const o = routineMode(t.mode) && t.owner && person(t.owner); return o && o.active !== false ? o.id : null; };
 // An every-day task got a new owner: its unticked copies from today on move to the new owner's list,
 // unless someone else had already grabbed them.
 function moveDailyOwner(t, from) {
@@ -1311,11 +1399,35 @@ function pruneRequests() {
   S.requests = S.requests.filter(r => r.k >= cut);
   return S.requests.length !== before;
 }
+// A free day: their unfinished assigned tasks go to 🫧 Up for grabs.
+function makeFree(k, pid) {
+  const day = getDay(k); day.free ||= {}; day.free[pid] = true;
+  day.tasks = day.tasks.filter(t => {
+    if (t.who !== pid || t.kind !== 'auto' || t.status === 'done') return true;
+    if (isEach(t) && openEach(k, t)) return false; // 👥 the open one is already there
+    t.who = null; t.kind = 'open'; t.status = 'todo'; return true;
+  });
+}
+// 🎂 Birthday: a free day (the game master can still cancel it), and once it's here a gift of points, once a year.
+// It looks back a week, so the gift still comes if nobody opened the game on the day.
+function ensureBirthdays(k) {
+  let changed = false;
+  for (const p of birthdaysOn(k)) {
+    const day = getDay(k); day.bday ||= {};
+    if (!day.bday[p.id]) { day.bday[p.id] = true; makeFree(k, p.id); changed = true; }
+    if (k <= todayKey() && p.bdayGift !== k.slice(0, 4)) {
+      p.bdayGift = k.slice(0, 4); addPoints(p, BDAY_GIFT); changed = true;
+      log(p.id, `🎂 Happy birthday! A free day and +${BDAY_GIFT} pts`, '🎂');
+    }
+  }
+  return changed;
+}
 // Today's routine tasks and specials. Phones and viewers do this too (on screen only), so everyone sees the same tasks.
 function recur() {
+  let bd = false; for (let i = 6; i >= 0; i--) bd = ensureBirthdays(addDays(todayKey(), -i)) || bd;
   const a = ensureSpecials(), b = ensureDaily(todayKey());
   const c = ui.date < todayKey() && ui.date >= addDays(todayKey(), -7) ? ensureDaily(ui.date) : false;
-  return pruneRequests() || a || b || c;
+  return pruneRequests() || a || b || c || bd;
 }
 // True when the game changed and this device should save it.
 function ensureRecurring() { const changed = recur(); return changed && (isAdmin() || getMode() === 'test'); }
@@ -1326,7 +1438,7 @@ function refreshInstances(t) {
     if (k < today) continue;
     day.tasks = day.tasks.filter(x => {
       if (x.tid !== t.id || x.src !== 'daily' || x.status === 'done') return true;
-      if (t.mode !== 'daily') { day.daily = (day.daily || []).filter(i => i !== t.id); return false; }
+      if (!routineOn(t, k)) { day.daily = (day.daily || []).filter(i => i !== t.id); return false; }
       Object.assign(x, { name: t.name, pts: t.pts, cat: t.cat }); return true;
     });
   }
@@ -1905,7 +2017,7 @@ function render() {
     return;
   }
   v.innerHTML = bar + ({ today: viewToday, shop: viewShop, board: viewBoard, setup: viewSetup })[ui.tab]();
-  maybeTerms();
+  maybeTerms(); popupNews();
 }
 function termsModal(text = termsText(), preview = false) {
   openModal(`<div class="center"><div style="font-size:2.6rem">📜</div><h2 style="margin:2px 0 12px">Terms of service</h2></div>
@@ -1914,6 +2026,34 @@ function termsModal(text = termsText(), preview = false) {
 }
 // Once each time a housemate (or someone watching) opens or reloads the game, once the board has loaded.
 let termsShown = false;
+// 🎉 New badges pop up once on each device: on a phone for that housemate, on the game master's device for
+// anyone. The first time, badges people already have are just noted, not celebrated. A reached house goal pops up too.
+// (Automated test runs skip this unless they switch it on.)
+function popupNews() {
+  if ($('#modal').classList.contains('open') || !activePeople().length || (remoteMode() && !viewer.loaded)) return;
+  if (navigator.webdriver && !store.getItem('tidywish.poptest')) return;
+  const who = isPlayer() ? [person(me())] : isAdmin() ? activePeople() : []; if (!who.length) return;
+  const key = LS_SEEN + (getMode() === 'test' ? '.test' : ''); let seen; try { seen = JSON.parse(store.getItem(key) || '{}') || {}; } catch { seen = {}; }
+  const mv = weeklyMVPs(), news = []; let goal = null, dirty = false;
+  for (const p of who) {
+    const st = badgeStats(p.id, mv), have = BADGES.filter(b => b.t(st)).map(b => b.n).concat((p.badges || []).map(b => '★' + b.n));
+    if (!seen[p.id]) { seen[p.id] = have; dirty = true; continue; }
+    const fresh = have.filter(n => !seen[p.id].includes(n));
+    if (fresh.length) { news.push({ p, list: fresh }); seen[p.id] = [...seen[p.id], ...fresh]; dirty = true; }
+  }
+  const g = S.goal; if (g && goalPts(g) >= g.target && !(seen.goals || []).includes(g.id)) { goal = g; seen.goals = [...(seen.goals || []), g.id]; dirty = true; }
+  if (dirty) try { store.setItem(key, JSON.stringify(seen)); } catch { /* full */ }
+  if (news.length || goal) newsModal(news, goal);
+}
+function newsModal(news, goal) {
+  const info = n => { const b = BADGES.find(x => x.n === n); return b ? [b.e, b.n, b.d] : ['🏅', n.replace(/^★/, ''), 'A special badge from the game master']; };
+  const count = sum(news, x => x.list.length), me1 = isPlayer();
+  openModal(`<div class="center"><div style="font-size:3rem">${goal && !count ? esc(goal.emoji) : '🎉'}</div><h2 style="margin:2px 0 12px">${count ? (me1 ? `You earned ${count === 1 ? 'a badge' : count + ' badges'}!` : count === 1 ? 'A new badge!' : `${count} new badges!`) : 'House goal reached!'}</h2></div>
+    ${goal ? `<div class="badge"><span class="be">${esc(goal.emoji)}</span><span><b>House goal reached: ${esc(goal.name)}</b><small>${goal.target} pts, all of you together. Time to enjoy it!</small></span></div>` : ''}
+    ${news.map(({ p, list }) => `${me1 ? '' : `<div class="sub">${esc(p.emoji)} ${esc(p.name)}</div>`}<div class="badges">${list.map(n => { const [e, nm, d] = info(n); return `<div class="badge"><span class="be">${e}</span><span><b>${esc(nm)}</b><small>${esc(d)}</small></span></div>`; }).join('')}</div>`).join('')}
+    <button class="btn big pink" data-act="closeModal" style="width:100%;margin-top:14px">Yay! ✨</button>`, 'newsmodal');
+  cheer(0, '🎉');
+}
 function maybeTerms() {
   if (termsShown || !remoteMode() || !termsText() || $('#modal').classList.contains('open')) return;
   termsShown = true; termsModal();
@@ -1931,7 +2071,7 @@ function viewToday() {
   const isToday = k === todayKey(), admin = isAdmin(), mid = isPlayer() ? me() : null;
   let h = `<section class="card daynav">
       <button class="icon" data-act="day" data-d="-1" aria-label="Previous day">◀</button>
-      <div><div class="dname">${esc(fmtDay(k))}</div>${isToday ? '<span class="pill">Today</span>' : '<button class="pill" data-act="dayToday">↩ Back to today</button>'}${(h => h ? ` <span class="pill" title="Do a task today for the ${esc(HOLIDAYS[h][1])} badge">${HOLIDAYS[h][0]} ${esc(HOLIDAYS[h][1])}</span>` : '')(holidayOf(k))}${lockPill(k, day)}</div>
+      <div><div class="dname">${esc(fmtDay(k))}</div>${isToday ? '<span class="pill">Today</span>' : '<button class="pill" data-act="dayToday">↩ Back to today</button>'}${(h => h ? ` <span class="pill" title="Do a task today for the ${esc(HOLIDAYS[h][1])} badge">${HOLIDAYS[h][0]} ${esc(HOLIDAYS[h][1])}</span>` : '')(holidayOf(k))}${birthdaysOn(k).map(p => ` <span class="pill bdaypill">🎂 ${esc(p.name)}'s birthday</span>`).join('')}${lockPill(k, day)}</div>
       <button class="icon" data-act="day" data-d="1" aria-label="Next day">▶</button></section>`;
   if (admin) h += `<div class="tiles"><button class="btn tile pink" data-act="openDraw"><span>🎱</span>Draw tasks</button><button class="btn tile" data-act="openAssign"><span>✋</span>Assign tasks</button><button class="btn tile sky" data-act="newTask"><span>＋</span>New task</button><button class="btn tile sage" data-act="givePts"><span>✨</span>Give points</button></div>`;
   if (admin) h += reviewSection();
@@ -1939,6 +2079,8 @@ function viewToday() {
   if (getMode() === 'player' && !isPlayer()) h += `<section class="card small" role="alert">⚠️ <b>This link doesn't match anyone in the game${cloud.name ? ` called “${esc(cloud.name)}”` : ''}.</b> Maybe the game was set up again since it was sent. Ask the game master for a new link (📨 Send link, on their Today page) and open it on this phone. Until then you can only watch.</section>`;
   if (getMode() === 'viewer') h += `<section class="card small">👀 <b>You're just watching.</b> To tick off your own tasks, ask the game master for <b>your own link</b> and open it on your phone. What you tick goes to them for a quick check.</section>`;
   h += requestsSection();
+  h += recapCard();
+  h += goalCard(true);
   for (const p of activePeople().slice().sort((a, b) => (b.id === mid) - (a.id === mid))) h += personDayCard(p, day, k);
   if (admin) h += `<button class="addcard" data-act="quickAdd">＋ Add a housemate</button>`;
   h += dailySection(k, day);
@@ -1993,7 +2135,7 @@ function personDayCard(p, day, k) {
   const good = (counted.length || allExcused) && pct >= st.goodPct;
   return `<section class="card person ${you ? 'me' : ''}" style="--pc:${esc(p.color)}">
     <div class="phead">${avatar(p)}<div class="grow"><b>${esc(p.name)}</b>${you ? ' <span class="pill">you</span>' : ''}
-      <div class="muted small">${free ? '🌴 Free day!' : `${load + picked}/${st.cap} pts ${picked ? 'drawn & picked' : 'assigned'} · ${allExcused ? 'all excused' : `${doneN}/${counted.length} done`}`}</div></div>
+      <div class="muted small">${free ? (day.bday?.[p.id] ? '🎂 Happy birthday! Free day' : '🌴 Free day!') : `${load + picked}/${st.cap} pts ${picked ? 'drawn & picked' : 'assigned'} · ${allExcused ? 'all excused' : `${doneN}/${counted.length} done`}`}</div></div>
       <div class="earned">+${earned}<small>today</small></div>
       ${isAdmin() ? `<button class="icon" data-act="personDayMenu" data-id="${p.id}" aria-label="Options for ${esc(p.name)}">⋯</button>` : ''}</div>
     ${counted.length || allExcused ? `<div class="bar ${good ? 'good' : ''}"><i style="width:${pct}%"></i><span>${pct}%${allExcused ? ' · all excused, perfect day 💯' : good ? ' · good day ✓' : ''}</span></div>` : ''}
@@ -2045,12 +2187,12 @@ const whoTag = p => ` <span class="who" style="--pc:${esc(p.color)}">${esc(p.emo
 // Routine tasks (cats, plants…): not in the lottery, there every day. Grab one and it goes on your own list.
 function dailySection(k, day) {
   const list = day.tasks.filter(t => t.src === 'daily'), admin = isAdmin(), player = isPlayer() && canPlayDay(k);
-  if (!list.length && !S.tasks.some(t => t.mode === 'daily')) return '';
+  if (!list.length && !S.tasks.some(t => routineMode(t.mode))) return '';
   const free = list.filter(t => !t.who), taken = list.filter(t => t.who && person(t.who));
   const row = t => {
     const args = `data-k="${k}" data-id="${t.id}"`, each = isEach(t), gotIt = each && player && hasMine(k, t, me());
     return `<div class="task s-${t.status}">
-      <span class="tname">${esc(t.name)}${each ? eachTag : ''}</span>
+      <span class="tname">${esc(t.name)}${each ? eachTag : ''}${tplOf(t)?.mode === 'weekdays' ? `<small class="muted"> · 📅 ${esc(daysText(tplOf(t)))}</small>` : ''}</span>
       <span class="pts">${t.pts}</span>
       ${gotIt ? '<span class="small muted">✓ yours is on your list</span>' : admin || player ? `<button class="btn sm sage" data-act="${admin ? 'claimTask' : 'pClaim'}" ${args}>🙋 Grab</button>` : ''}
       ${admin ? `<button class="icon sm" data-act="taskMenu" ${args} aria-label="Task options">⋯</button>` : ''}</div>`;
@@ -2167,7 +2309,8 @@ function viewShop() {
 function viewBoard() {
   if (!activePeople().length) return emptyPeople();
   const t = todayKey();
-  const [from, to, label] = ui.board === 'today' ? [t, t, 'today'] : ui.board === 'week' ? [weekStartKey(t), weekEndKey(t), 'this week'] : ['0000', '9999', 'all time'];
+  const lw = addDays(weekStartKey(t), -7);
+  const [from, to, label] = ui.board === 'today' ? [t, t, 'today'] : ui.board === 'week' ? [weekStartKey(t), weekEndKey(t), 'this week'] : ui.board === 'last' ? [lw, addDays(lw, 6), 'last week'] : ['0000', '9999', 'all time'];
   const stats = rangeStats(from, to);
   const ranked = activePeople().map(p => ({ p, s: stats[p.id] })).sort((a, b) => b.s.done - a.s.done || b.s.pts - a.s.pts);
   const medals = ['🥇', '🥈', '🥉'];
@@ -2190,8 +2333,9 @@ function viewBoard() {
     return `<div class="badge ${on ? '' : 'off'}"><span class="be">${b.e}</span><span><b>${esc(name)}</b><small>${esc(b.d)}</small></span></div>`;
   }).join('') + (bp.badges || []).map(b => `<div class="badge"><span class="be">${esc(b.e)}</span><span><b>${esc(b.n)}</b><small>Special badge · ${esc(fmtShort(dkey(new Date(b.at))))}</small></span></div>`).join('');
   return `
-  <div class="seg">${[['today', 'Today'], ['week', 'This week'], ['all', 'All time']].map(([k, l]) => `<button class="${ui.board === k ? 'on' : ''}" data-act="board" data-v="${k}">${l}</button>`).join('')}</div>
+  <div class="seg">${[['today', 'Today'], ['week', 'This week'], ['last', 'Last week'], ['all', 'All time']].map(([k, l]) => `<button class="${ui.board === k ? 'on' : ''}" data-act="board" data-v="${k}">${l}</button>`).join('')}</div>
   <section class="card"><h3>🏆 Leaderboard <small>${label}</small></h3>${rows}</section>
+  ${goalCard()}
   ${mvps.length ? `<section class="card"><h3>👑 Hall of fame <small>weekly MVPs</small></h3>${mvps.slice(0, 8).map(m => `<div class="lrow"><span class="e">👑</span><span class="grow"><b>${m.pids.map(id => esc(person(id)?.name || '?')).join(' & ')}</b> <span class="muted small">· ${plural(m.done, 'task')}</span></span><span class="small muted">week of ${esc(fmtShort(m.week))}</span></div>`).join('')}</section>` : ''}
   <section class="card"><h3>🏅 Badges</h3>${personChips(bp.id, 'badgeP')}<div class="badges">${badgeGrid}</div></section>
   <section class="card"><h3>📜 Recent activity</h3><div class="logl">${S.log.slice(0, 30).map(l => `<div>${esc(l.icon)} ${l.pid ? `<b>${esc(person(l.pid)?.name || '?')}</b> ` : ''}${esc(l.text)} <span class="muted small">· ${ago(l.t)}</span></div>`).join('') || '<p class="muted small">Nothing yet.</p>'}</div></section>`;
@@ -2201,7 +2345,7 @@ function viewSetup() {
   const mode = getMode(), c = cloudCfg();
   if (!isAdmin()) return setupForOthers(mode, c);
   const st = S.settings, open = k => ui.setupOpen[k] ? 'open' : '', test = mode === 'test';
-  const peopleRows = activePeople().map(p => `<div class="lrow">${avatar(p, true)}<span class="grow"><b>${esc(p.name)}</b><br><span class="small muted">${p.points} pts${p.phoneAt ? ' · 📱 linked' : ''}</span></span>
+  const peopleRows = activePeople().map(p => `<div class="lrow">${avatar(p, true)}<span class="grow"><b>${esc(p.name)}</b><br><span class="small muted">${p.points} pts${p.phoneAt ? ' · 📱 linked' : ''}${bdayOf(p) ? ` · 🎂 ${esc(fmtBday(p.bday))}` : ''}</span></span>
      <button class="icon sm" data-act="invite" data-id="${p.id}" aria-label="${esc(p.name)}'s own link">🔗</button><button class="icon sm" data-act="editPerson" data-id="${p.id}" aria-label="Edit ${esc(p.name)}">✏️</button><button class="icon sm" data-act="adjustPerson" data-id="${p.id}" aria-label="Adjust points">±</button><button class="icon sm" data-act="badgePerson" data-id="${p.id}" aria-label="Give badge">🏅</button><button class="btn sm danger" data-act="removePerson" data-id="${p.id}">Remove</button></div>`).join('');
   const removed = S.people.filter(p => p.active === false);
   const removedRows = removed.map(p => `<div class="lrow">${avatar(p, true)}<span class="grow"><b>${esc(p.name)}</b><br><span class="small muted">${p.points} pts kept</span></span><button class="btn sm sage" data-act="restorePerson" data-id="${p.id}">Bring back</button><button class="icon sm" data-act="deletePerson" data-id="${p.id}" aria-label="Delete ${esc(p.name)} forever">🗑️</button></div>`).join('');
@@ -2209,11 +2353,12 @@ function viewSetup() {
     const [lo, hi] = ptsRange(t.mode);
     return `<span class="stepper"><button class="icon sm" data-act="tplPts" data-id="${t.id}" data-d="-1" ${t.pts <= lo ? 'disabled' : ''} aria-label="Fewer points">−</button><span class="pts">${t.pts}</span><button class="icon sm" data-act="tplPts" data-id="${t.id}" data-d="1" ${t.pts >= hi ? 'disabled' : ''} aria-label="More points">+</button></span>`;
   };
-  const tplRow = t => `<div class="lrow"><span class="grow small"><b>${esc(t.name)}</b>${t.each ? ' <span title="One each: everyone can do it once">👥</span>' : ''}${dailyOwner(t) ? whoTag(person(t.owner)) : ''}</span>${stepper(t)}<button class="icon sm" data-act="editTpl" data-id="${t.id}" aria-label="Edit ${esc(t.name)}">✏️</button><button class="icon sm" data-act="delTpl" data-id="${t.id}" aria-label="Remove ${esc(t.name)}">🗑️</button></div>`;
+  const tplRow = t => `<div class="lrow"><span class="grow small"><b>${esc(t.name)}</b>${t.each ? ' <span title="One each: everyone can do it once">👥</span>' : ''}${t.mode === 'weekdays' ? ` <small class="muted">📅 ${esc(daysText(t) || 'no days picked')}</small>` : ''}${dailyOwner(t) ? whoTag(person(t.owner)) : ''}</span>${stepper(t)}<button class="icon sm" data-act="editTpl" data-id="${t.id}" aria-label="Edit ${esc(t.name)}">✏️</button><button class="icon sm" data-act="delTpl" data-id="${t.id}" aria-label="Remove ${esc(t.name)}">🗑️</button></div>`;
   const sp = `${SPECIAL_MIN}–${SPECIAL_MAX} pts`;
   const taskGroups = [
     ['draw', '🎱 In the lottery', `1–${MAX_NORMAL} pts · drawn at random, up to ${st.cap} pts per person a day`],
     ['daily', '🔁 Every day', `1–${MAX_NORMAL} pts · not in the lottery: there every day for whoever grabs it. Tap ✏️ to give one to someone every day.`],
+    ['weekdays', '📅 On certain weekdays', `1–${MAX_NORMAL} pts · like Every day, but only on the days you pick (bins on Tuesday, bedsheets on Sunday…)`],
     ['challenge', '💪 Personal challenges', '0–2 pts · anyone can tick them for themselves, every day'],
     ['week', '⭐ Specials every week', `${sp} · big jobs, up for grabs all week`],
     ['month', '⭐ Specials every month', `${sp} · big jobs, up for grabs all month`],
@@ -2354,6 +2499,7 @@ function pagesUrl() {
 
 /* ---------- modals ---------- */
 function openDraw() {
+  if (ui.date >= todayKey()) ensureBirthdays(ui.date); // 🎂 a birthday is a free day
   const day = S.days[ui.date] || { tasks: [], free: {} };
   const ids = new Set(lotteryTasks().map(t => t.id)); // last draw's picks start ticked
   ui.draw = { present: Object.fromEntries(activePeople().filter(p => !day.free?.[p.id]).map(p => [p.id, true])),
@@ -2457,6 +2603,11 @@ function taskMenu(k, id) {
   openModal(`${sheetHead(esc(t.name))}
     <p class="small muted" style="margin-top:0">${kl} · ${owner ? esc(owner.name) : 'nobody yet'} · ${esc(fmtShort(k))}${t.review === 'pending' ? ' · ⏳ waiting for your check' : ''}</p>
     ${canExchange ? exchangeBlock(t, k, owner) : ''}
+    <details style="margin-top:10px"><summary class="small">✏️ Edit the name or room (just this one)</summary>
+      <label class="f">Task</label><input id="dt-name" value="${esc(t.name)}" maxlength="60">
+      <label class="f">Room</label><input id="dt-cat" value="${esc(t.cat || '')}" maxlength="24" placeholder="e.g. Kitchen">
+      <div class="row gap wrap" style="margin-top:8px"><button class="btn sm pink" data-act="saveDayTask" data-k="${k}" data-id="${t.id}">Save</button></div>
+      <p class="small muted" style="margin:6px 0 0">This changes only this copy on ${esc(fmtShort(k))}. To change it for good, edit it in ⚙️ Setup → Tasks.</p></details>
     <label class="f">Points for this task today</label>
     <div class="row gap"><span class="stepper"><button class="icon" data-act="dayTaskPts" data-k="${k}" data-id="${t.id}" data-d="-1" ${t.pts <= 1 ? 'disabled' : ''} aria-label="Fewer points">−</button><span class="pts" style="font-size:1.1rem">${t.pts}</span><button class="icon" data-act="dayTaskPts" data-k="${k}" data-id="${t.id}" data-d="1" ${t.pts >= MAX_NORMAL && t.kind !== 'special' ? 'disabled' : ''} aria-label="More points">+</button></span><span class="small muted">To change it for good, use ⚙️ Setup → Tasks.</span></div>
     <details style="margin-top:14px" ${canExchange ? '' : 'open'}><summary class="small">👤 Change who does it${daily ? '' : ' (game master, no swap rules)'}</summary>
@@ -2509,6 +2660,12 @@ function swapModal(k, id, player = false) {
 function specialMenu(id) {
   const s = findSpecial(id); if (!s) return;
   openModal(`${sheetHead('⭐ ' + esc(s.name))}
+    <details style="margin:0 0 8px"><summary class="small">✏️ Edit the name, points or room (just this one)</summary>
+      <label class="f">Task</label><input id="se-name" value="${esc(s.name)}" maxlength="60">
+      <div class="grid2"><div><label class="f">Points <span class="muted small">(${SPECIAL_MIN}–${SPECIAL_MAX})</span></label><input id="se-pts" type="number" min="${SPECIAL_MIN}" max="${SPECIAL_MAX}" value="${s.pts}"></div>
+      <div><label class="f">Room</label><input id="se-cat" value="${esc(s.cat || '')}" maxlength="24"></div></div>
+      <div class="row gap wrap" style="margin-top:8px"><button class="btn sm pink" data-act="saveSpecialEdit" data-id="${s.id}">Save</button></div>
+      <p class="small muted" style="margin:6px 0 0">To change it for good, edit it in ⚙️ Setup → Tasks.</p></details>
     <p class="small muted" style="margin-top:0">${s.pts} pts · ${s.per === 'month' ? 'this month' : 'this week'}, until ${esc(fmtShort(s.to))} · ${s.status === 'done' ? 'done' : s.who ? 'claimed' : 'up for grabs'}</p>
     <label class="f">Give it to</label>
     <div class="chips wrap">${activePeople().map(p => `<button class="chip ${s.who === p.id ? 'on' : ''}" style="--pc:${esc(p.color)}" data-act="claimSpecialFor" data-id="${s.id}" data-p="${p.id}">${esc(p.emoji)} ${esc(p.name)}</button>`).join('')}
@@ -2579,6 +2736,9 @@ function personEditModal(id) {
     <label class="f">Icon <span class="muted small">(or type any emoji)</span></label>
     <div class="row gap" style="align-items:flex-start"><input id="pe-emoji" value="${esc(p.emoji)}" maxlength="4" style="width:64px;text-align:center;font-size:1.3rem;padding:6px">${emojiPicker('pe-emojis', p.emoji)}</div>
     <label class="f">Colour</label>${colorPicker('pe-colors', p.color)}
+    <label class="f">Birthday <span class="muted small">(optional · a free day and ${BDAY_GIFT} gift points on the day)</span></label>
+    <div class="row gap"><select id="pe-bm" style="flex:2"><option value="">Month</option>${MONTHS.map((m, i) => `<option value="${String(i + 1).padStart(2, '0')}" ${bdayOf(p)?.slice(0, 2) === String(i + 1).padStart(2, '0') ? 'selected' : ''}>${m}</option>`).join('')}</select>
+      <select id="pe-bd" style="flex:1"><option value="">Day</option>${Array.from({ length: 31 }, (_, i) => String(i + 1).padStart(2, '0')).map(d => `<option value="${d}" ${bdayOf(p)?.slice(3) === d ? 'selected' : ''}>${+d}</option>`).join('')}</select></div>
     <div class="row gap wrap" style="margin-top:16px"><button class="btn big pink" data-act="savePerson" data-id="${p.id}">Save</button><button class="btn danger" data-act="removePerson" data-id="${p.id}">👋 Remove</button></div>
     <p class="small muted">Removing keeps their points and history, so you can bring them back from Setup.</p>`);
 }
@@ -2622,8 +2782,10 @@ function tplModal(id, mode0) {
     <label class="f">How does it come up?</label><select id="tp-mode" data-change="tpMode">${opts(MODES, t.mode)}</select>
     <div class="grid2"><div><label class="f">Points <span id="tp-range" class="muted small">(${lo}–${hi})</span></label><input id="tp-pts" type="number" min="${lo}" max="${hi}" value="${t.pts}"></div>
     <div><label class="f">Room</label><input id="tp-cat" value="${esc(t.cat)}" list="cats" maxlength="24" placeholder="e.g. Kitchen"><datalist id="cats">${cats.map(c => `<option value="${esc(c)}">`).join('')}</datalist></div></div>
-    <div id="tp-owner-wrap" ${t.mode === 'daily' ? '' : 'hidden'}><label class="f">Whose is it?</label>
-      <select id="tp-owner"><option value="">🔁 Nobody: anyone can grab it each day</option>${activePeople().map(p => `<option value="${p.id}" ${dailyOwner(t) === p.id ? 'selected' : ''}>${esc(p.emoji)} ${esc(p.name)}: on their list every day</option>`).join('')}</select></div>
+    <div id="tp-days-wrap" ${t.mode === 'weekdays' ? '' : 'hidden'}><label class="f">On which days?</label>
+      <div class="chips wrap">${weekOrder().map(d => `<label class="chip daychip"><input type="checkbox" class="tp-day" value="${d}" ${(t.days || []).includes(d) ? 'checked' : ''}> ${WEEKDAYS[d]}</label>`).join('')}</div></div>
+    <div id="tp-owner-wrap" ${routineMode(t.mode) ? '' : 'hidden'}><label class="f">Whose is it?</label>
+      <select id="tp-owner"><option value="">🔁 Nobody: anyone can grab it each time</option>${activePeople().map(p => `<option value="${p.id}" ${dailyOwner(t) === p.id ? 'selected' : ''}>${esc(p.emoji)} ${esc(p.name)}: always on their list</option>`).join('')}</select></div>
     <div id="tp-each-wrap" ${t.mode === 'challenge' ? 'hidden' : ''}><label class="row gap" style="margin-top:10px;align-items:flex-start"><input type="checkbox" id="tp-each" ${t.each ? 'checked' : ''}> <span class="small"><b>👥 One each:</b> everyone can do it once, and someone grabbing it doesn't take it away from the others. Once a day, or once a week or month for ⭐ specials. Good for things like “Organise your closet”.</span></label></div>
     ${t.id ? '' : `<div id="tp-today-wrap" ${t.mode === 'draw' ? '' : 'hidden'}><label class="f">Put it on ${ui.date === todayKey() ? 'today\'s' : esc(fmtShort(ui.date)) + '\'s'} board too?</label>
       <select id="tp-today"><option value="no">No, just add it to the list</option><option value="open">🫧 Yes, up for grabs</option>${activePeople().map(p => `<option value="${p.id}">${esc(p.emoji)} Yes, for ${esc(p.name)}</option>`).join('')}</select></div>`}
@@ -2710,7 +2872,7 @@ function afterDone(t, k) {
 }
 
 /* ---------- actions ---------- */
-const ADMIN = new Set(['openDraw', 'openAssign', 'openAssignFor', 'asTo', 'asKind', 'asAdd', 'asDel', 'assignGo', 'toggleTask', 'claimTask', 'claimFor', 'taskMenu', 'moveTask', 'excuseTask', 'delTask', 'dayTaskPts', 'personDayMenu', 'toggleFree',
+const ADMIN = new Set(['goalEdit', 'goalSave', 'goalDel', 'goalUndo', 'goalDone', 'saveDayTask', 'saveSpecialEdit', 'openDraw', 'openAssign', 'openAssignFor', 'asTo', 'asKind', 'asAdd', 'asDel', 'assignGo', 'toggleTask', 'claimTask', 'claimFor', 'taskMenu', 'moveTask', 'excuseTask', 'delTask', 'dayTaskPts', 'personDayMenu', 'toggleFree',
   'toggleSpecial', 'claimSpecial', 'claimSpecialFor', 'specialMenu', 'despawnSpecial', 'spawnSpecial', 'spawnSpecialGo', 'spawnCustom',
   'refundItem', 'addPerson', 'quickAdd', 'addPeopleSave', 'removePerson', 'undoRemove', 'deletePerson', 'deletePersonGo', 'editPerson', 'savePerson', 'restorePerson',
   'adjustPerson', 'saveAdjust', 'badgePerson', 'saveBadge', 'delBadge', 'editTpl', 'saveTpl', 'delTpl', 'tplPts', 'newTask', 'editReward', 'saveReward', 'delReward', 'restockAll', 'saveRules', 'termsPreview', 'toggleNoLock', 'givePts', 'givePtsFor', 'gpWho', 'gpPts', 'givePtsGo',
@@ -2753,7 +2915,11 @@ const A = {
   },
   savePerson: d => {
     const p = person(d.id), name = val('pe-name').trim(); if (!name) return toast('Name can\'t be empty');
+    const bm = val('pe-bm'), bd = val('pe-bd');
+    if (!!bm !== !!bd) return toast('Pick both the month and the day, or neither');
+    if (bm && new Date(2024, +bm - 1, +bd).getMonth() !== +bm - 1) return toast(`${MONTHS[+bm - 1]} doesn't have a day ${+bd}`);
     p.name = name; p.emoji = val('pe-emoji').trim() || p.emoji;
+    if (bm) p.bday = `${bm}-${bd}`; else delete p.bday;
     const c = $('#pe-colors .on')?.dataset.c; if (c) p.color = c;
     closeModal(); save();
   },
@@ -2919,8 +3085,13 @@ const A = {
     const next = clamp(t.pts + int(d.d), 1, hi); if (next === t.pts) return;
     if (t.kind === 'auto' && t.who && autoLoad(d.k, t.who, t.id) + next > S.settings.cap) return toast(`That would go over ${person(t.who).name}'s ${S.settings.cap}-pt limit`);
     const p = person(t.who);
-    if (t.status === 'done' && p) addPoints(p, next - t.pts);
+    if (t.status === 'done' && t.review !== 'pending' && p) addPoints(p, next - t.pts); // a tick waiting for a check pays the new amount when approved
     t.pts = next; save(); taskMenu(d.k, d.id);
+  },
+  saveDayTask: d => {
+    const t = findTask(d.k, d.id); if (!t) return;
+    const name = val('dt-name').trim(); if (!name) return toast('Name the task');
+    t.name = name; t.cat = val('dt-cat').trim() || t.cat || ''; save(); taskMenu(d.k, d.id); toast('Saved ✓');
   },
   moveTask: d => {
     const t = findTask(d.k, d.id); if (!t) return;
@@ -3005,6 +3176,31 @@ const A = {
     closeModal(); save();
   },
   specialMenu: d => specialMenu(d.id),
+  goalEdit: () => goalModal(),
+  recapHide: () => { store.setItem(LS_RECAP, weekStartKey(todayKey())); render(); },
+  recapBoard: () => { ui.tab = 'board'; ui.board = 'last'; render(); scrollTo(0, 0); },
+  goalSave: () => {
+    const name = val('hg-n').trim(); if (!name) return toast('Name the group reward');
+    const target = clamp(int(val('hg-t'), 400), 10, 100000), f = val('hg-f'), from = /^\d{4}-\d\d-\d\d$/.test(f) && f <= todayKey() ? f : todayKey();
+    const emoji = val('hg-e').trim() || '🏆', g = S.goal;
+    if (g) { Object.assign(g, { name, emoji, target, from }); g.bonus = (g.bonus || 0) + int(val('hg-b'), 0); log(null, `the house goal is now “${name}” (${target} pts)`, '🏆'); }
+    else { S.goal = { id: uid(), emoji, name, target, from, bonus: 0 }; log(null, `new house goal: “${name}” (${target} pts)`, '🏆'); }
+    closeModal(); save(); toast(g ? 'Saved ✓' : '🏆 House goal started!');
+  },
+  goalDel: () => { ui.lastGoal = S.goal; S.goal = null; closeModal(); save(); toast('House goal removed', { label: 'Undo', act: 'goalUndo' }); },
+  goalUndo: () => { if (!ui.lastGoal) return; S.goal = ui.lastGoal; ui.lastGoal = null; save(); toast('Back ✓'); },
+  goalDone: () => {
+    const g = S.goal; if (!g) return;
+    S.goalsDone = [{ ...g, pts: goalPts(g), doneAt: Date.now() }, ...(S.goalsDone || [])]; S.goal = null;
+    log(null, `reached the house goal “${g.name}” together 🎉`, '🏆'); save(); cheer(0, '🏆'); toast(`🎉 Enjoy it! Set the next goal any time`);
+  },
+  saveSpecialEdit: d => {
+    const s = findSpecial(d.id); if (!s) return;
+    const name = val('se-name').trim(); if (!name) return toast('Name the task');
+    const raw = int(val('se-pts'), s.pts), pts = clamp(raw, SPECIAL_MIN, SPECIAL_MAX); if (pts !== raw) toast(`⭐ Specials are ${SPECIAL_MIN}–${SPECIAL_MAX} pts, so it's ${pts}`);
+    const p = person(s.who); if (s.status === 'done' && s.review !== 'pending' && p) addPoints(p, pts - s.pts);
+    Object.assign(s, { name, pts, cat: val('se-cat').trim() || s.cat || '' }); save(); specialMenu(d.id); if (pts === raw) toast('Saved ✓');
+  },
   despawnSpecial: d => {
     const s = findSpecial(d.id); if (!s) return;
     if (s.status === 'done') setSpecialDone(s, false);
@@ -3076,13 +3272,16 @@ const A = {
     const name = val('tp-name').trim(); if (!name) return toast('Name the task');
     const mode = MODES[val('tp-mode')] ? val('tp-mode') : 'draw', [lo, hi] = ptsRange(mode);
     const raw = int(val('tp-pts'), lo), pts = clamp(raw, lo, hi);
+    const days = [...document.querySelectorAll('.tp-day:checked')].map(x => int(x.value, 0));
+    if (mode === 'weekdays' && !days.length) return toast('Pick at least one day');
     if (pts !== raw) toast(isSpecialMode(mode) ? `⭐ Specials are ${lo}–${hi} pts, so it's ${pts}` : `Everyday tasks go up to ${hi} pts. Make it a ⭐ special for bigger jobs.`);
     const data = { name, pts, cat: val('tp-cat').trim() || 'Other', mode };
     let t = S.tasks.find(x => x.id === d.id);
-    const isNew = !t, now = $('#tp-today')?.value || 'no', owner = mode === 'daily' && person(val('tp-owner')) ? val('tp-owner') : null;
+    const isNew = !t, now = $('#tp-today')?.value || 'no', owner = routineMode(mode) && person(val('tp-owner')) ? val('tp-owner') : null;
     if (t) Object.assign(t, data); else { t = { id: uid(), ...data }; S.tasks.push(t); }
     const was = t.owner || null; if (owner) t.owner = owner; else delete t.owner;
     if (mode !== 'challenge' && $('#tp-each')?.checked) t.each = true; else delete t.each;
+    if (mode === 'weekdays') t.days = days; else delete t.days;
     refreshInstances(t); if (was !== owner) moveDailyOwner(t, was); ensureRecurring();
     let msg = isNew ? `“${name}” added ✓` : 'Saved ✓';
     if (isNew && mode === 'draw' && now !== 'no' && activePeople().length) { // straight onto the board
@@ -3318,7 +3517,8 @@ const C = { // change handlers
     const [lo, hi] = ptsRange(el.value), pts = $('#tp-pts');
     pts.min = lo; pts.max = hi; pts.value = clamp(int(pts.value, lo), lo, hi); $('#tp-range').textContent = `(${lo}–${hi})`;
     const w = $('#tp-today-wrap'); if (w) w.hidden = el.value !== 'draw';
-    $('#tp-owner-wrap').hidden = el.value !== 'daily';
+    $('#tp-owner-wrap').hidden = !routineMode(el.value);
+    $('#tp-days-wrap').hidden = el.value !== 'weekdays';
     $('#tp-each-wrap').hidden = el.value === 'challenge';
   },
   rwKind: el => {

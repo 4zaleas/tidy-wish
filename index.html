@@ -1476,9 +1476,11 @@ const mkSpecial = (name, pts, per, k, tid = null, cat = '', id = uid()) => { con
 // Weekly specials come back every week, monthly ones every month. Unfinished ones are cleared away a few days
 // after their week or month ends (so a late tick from a phone still lands). Returns true if anything changed.
 // Ids come from the task and the week or month, so every device makes the same ones.
+// An unfinished special whose week or month ended more than 3 days ago: nobody can do it any more.
+const specialOver = (s, t = todayKey()) => s.status !== 'done' && s.to < addDays(t, -3);
 function ensureSpecials() {
   const t = todayKey(), before = S.specials.length;
-  S.specials = S.specials.filter(s => s.status === 'done' || s.to >= addDays(t, -3));
+  S.specials = S.specials.filter(s => !specialOver(s, t));
   let changed = S.specials.length !== before, n = 0;
   for (const tpl of S.tasks) {
     if (tpl.mode !== 'week' && tpl.mode !== 'month') continue;
@@ -1602,6 +1604,7 @@ function setSpecialDone(s, done, opts = {}) {
     const paid = s.review !== 'pending';
     s.status = 'todo'; s.doneDay = null; s.doneAt = null; delete s.review; if (paid) p.points -= s.pts;
     log(p.id, opts.text || `“${s.name}” un-ticked${paid ? ` (−${s.pts} pts)` : ''}`, '↩️', opts.at);
+    if (specialOver(s)) S.specials = S.specials.filter(x => x !== s); // cleared now, as every device's next tidy-up would
   }
 }
 
@@ -1933,7 +1936,7 @@ function applyEvent(ev) {
       if (t.src === 'list' || x?.src === 'list') return nope('tasks picked from the list can\'t be swapped');
       if (isEach(t) || isEach(x)) return nope('👥 one-each tasks can\'t be swapped');
       if (!o || o.id === p.id || x.status !== 'todo' || x.src === 'daily') return nope('the other task changed');
-      if (S.requests.some(r => r.status === 'open' && r.give === t.id && r.take === x.id)) return nope('they already asked');
+      if (S.requests.some(r => requestValid(r) && r.give === t.id && r.take === x.id)) return nope('they already asked');
       S.requests.push({ id: ev.id, k, from: p.id, to: o.id, give: t.id, take: x.id, status: 'open', at });
       log(p.id, `asked ${o.name} to swap “${t.name}” for “${x.name}”`, '🤝', at); return OK;
     }
@@ -2000,7 +2003,7 @@ function restToGrabs(k) {
 }
 // Shared by the game master's buttons and housemates' phones.
 function acceptSwap(r, at = Date.now()) {
-  if (!requestValid(r)) { r.status = 'stale'; return nope('one of the tasks changed, so the swap is off'); }
+  if (!requestValid(r)) return nope('one of the tasks changed, so the swap is off'); // it's already hidden; a refusal changes nothing
   const t = findTask(r.k, r.give), x = findTask(r.k, r.take);
   swapTasks(t, x); r.status = 'accepted'; bumpSwaps(r.from, r.to);
   log(r.from, `swapped “${t.name}” with ${person(r.to)?.name || '?'}'s “${x.name}”`, '🔄', at); return OK;
@@ -2825,7 +2828,7 @@ function playerTaskMenu(k, id) {
 function swapModal(k, id, player = false) {
   const t = findTask(k, id), p = t && person(t.who); if (!p) return;
   const day = S.days[k], cap = S.settings.cap, myLoad = autoLoad(k, p.id), args = `data-k="${k}" data-id="${t.id}"`;
-  const asked = new Set(S.requests.filter(r => r.status === 'open' && r.give === t.id).map(r => r.take));
+  const asked = new Set(S.requests.filter(r => requestValid(r) && r.give === t.id).map(r => r.take));
   const row = (x, o) => {
     const mine = myLoad - (t.kind === 'auto' ? t.pts : 0) + (t.kind === 'auto' ? x.pts : 0);
     const theirs = o && x.kind === 'auto' ? autoLoad(k, o.id) - x.pts + (t.kind === 'auto' ? t.pts : 0) : null;
@@ -3398,7 +3401,7 @@ const A = {
     if (isEach(s) && d.p && d.p !== s.who && hasMineSp(s, d.p)) return toast(`${person(d.p).name} already has this one`);
     if (isEach(s) && d.p && !s.who) { takeEachSp(s, d.p, uid()); log(d.p, `took on the special task “${s.name}”`, '⭐'); closeModal(); save(); return; }
     if (isEach(s) && !d.p && s.who && openEachSp(s)) { if (s.status === 'done') setSpecialDone(s, false); S.specials = S.specials.filter(x => x !== s); closeModal(); save(); return; }
-    if (s.status === 'done') setSpecialDone(s, false);
+    if (s.status === 'done') { setSpecialDone(s, false); if (!S.specials.includes(s)) { closeModal(); save(); return toast('Its week or month is over, so it\'s cleared away'); } }
     s.who = d.p || null;
     if (s.who) log(s.who, `took on the special task “${s.name}”`, '⭐');
     closeModal(); save();
@@ -3661,13 +3664,14 @@ const A = {
     save(); toast(`All approved ✓ +${plural(n, 'pt')} handed out`);
   },
   rvReopen: d => {
-    if (d.sp) { const s = findSpecial(d.id); if (!s || s.status !== 'done') return; setSpecialDone(s, false, { text: `“${s.name}” was reopened by the game master` }); }
+    let ended = '';
+    if (d.sp) { const s = findSpecial(d.id); if (!s || s.status !== 'done') return; if (s.to < todayKey()) ended = s.per === 'month' ? 'month' : 'week'; setSpecialDone(s, false, { text: `“${s.name}” was reopened by the game master` }); }
     else if (d.ch) { const p = person(d.p); if (!p) return; setChallenge(p, d.k, d.id, false); log(p.id, 'a challenge was reopened by the game master', '↩️'); }
     else {
       const t = findTask(d.k, d.id); if (!t || t.status !== 'done') return;
       setDone(t, false, { text: `“${t.name}” was reopened by the game master` });
     }
-    save(); toast('Reopened ↩ It\'s back on their list');
+    save(); toast(ended ? `Reopened ↩ Its ${ended} is over, so it's off their list` : 'Reopened ↩ It\'s back on their list');
   },
 
   /* 🤝 swap requests: answered by the person asked (or the game master for them) */

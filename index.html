@@ -477,7 +477,7 @@ const byRoom = list => Object.entries(groupBy(list, t => t.cat || 'Other')).sort
 // 💪 Personal challenges are 0–2: they're for the habit, not the points.
 // [room, name, points, how it comes up (default: lottery)]
 const DEFAULT_TASKS = [
-  ['Kitchen', 'Wash all the dishes', 5], ['Kitchen', 'Cook dinner', 5], ['Kitchen', 'Cook lunch', 4], ['Kitchen', 'Mop the kitchen floor', 3],
+  ['Kitchen', 'Wash all the dishes', 5], ['Kitchen', 'Cook dinner', 3], ['Kitchen', 'Cook lunch', 3], ['Kitchen', 'Make breakfast', 2], ['Kitchen', 'Mop the kitchen floor', 3],
   ['Kitchen', 'Wipe the counters & stove', 2], ['Kitchen', 'Clean the microwave', 2], ['Kitchen', 'Throw out expired food (fridge & pantry)', 2],
   ['Kitchen', 'Sweep the kitchen floor', 1], ['Kitchen', 'Put away the clean dishes', 1], ['Kitchen', 'Take out the trash & recycling', 1, 'daily'],
   ['Dining room', 'Mop the dining room floor', 2], ['Dining room', 'Vacuum the dining room', 1], ['Dining room', 'Wipe the dining table', 1], ['Dining room', 'Dust the dining room', 1],
@@ -640,7 +640,7 @@ const TOPICS = {
   cats: (n, c) => c === 'Cats' || /\bcats?\b|litter|kitty|kitten/i.test(n),
   trash: n => /trash|rubbish|garbage|\bbins?\b|recycl/i.test(n),
   dishes: n => /dish/i.test(n),
-  cook: n => /\bcook/i.test(n),
+  cook: n => /\bcook|\bmake breakfast/i.test(n), // breakfast is a meal too
   floors: n => /\bmop|vacuum|sweep|hoover/i.test(n),
   dust: n => /^dust\b|\bdusting\b/i.test(n),
   laundry: (n, c) => c === 'Laundry' || /laundry|clothes|\biron\b|\bfold/i.test(n),
@@ -791,7 +791,7 @@ const mkReward = ([emoji, name, cost, stock, refill, expiry, kind = 'normal', mi
   ({ id: uid(), emoji, name, cost, stock, refill, expiry, kind, ...(mins ? { mins } : {}), ...(stock != null && !house ? { each: true } : {}), on: true, left: stock, period: null });
 function defaultState() {
   return {
-    v: 15, updatedAt: 0, settings: defaultSettings(), people: [],
+    v: 16, updatedAt: 0, settings: defaultSettings(), people: [],
     tasks: DEFAULT_TASKS.map(([cat, name, pts, mode = 'draw', each]) => ({ id: uid(), cat, name, pts, mode, ...(each ? { each: true } : {}) })),
     rewards: DEFAULT_REWARDS.map(mkReward),
     days: {}, specials: [], spawnLog: {}, drawPicks: [], requests: [], processed: [], items: [], log: [], goal: null, goalsDone: [],
@@ -823,6 +823,7 @@ function migrate(d) {
   if (v < 13) upgradeToV13(s);
   if (v < 14) upgradeToV14(s);
   if (v < 15) upgradeToV15(s);
+  if (v < 16) upgradeToV16(s);
   return s;
 }
 // Version 1 was a gacha. Bring in the priced shop,
@@ -893,6 +894,40 @@ const V12_PRICES = [
   ["3 hours of free time", 70, 75],
   ["4 hours of free time", 90, 95],
 ];
+// v16: lighter cooking: dinner 5 → 3 and lunch 4 → 3 pts, and "Make breakfast" (2 pts) joins the lottery next to them.
+// Points only change if they're still the old ones; tasks already on the board keep their points. Fixed id, so every phone makes the same one.
+// Cooking already on the board and not done yet changes too, and points given with ✨ come off the cards (they stay in the balance).
+// And H is the game master's own profile, whose shop never closes.
+function upgradeToV16(s) {
+  const named = n => t => t.name.trim().toLowerCase() === n;
+  for (const [n, a, b] of [['cook dinner', 5, 3], ['cook lunch', 4, 3]]) { const t = s.tasks.find(named(n)); if (t && t.pts === a) t.pts = b; }
+  if (!s.tasks.some(named('make breakfast'))) {
+    const i = s.tasks.findIndex(named('cook lunch')), t = { id: 'v16breakfast', cat: 'Kitchen', name: 'Make breakfast', pts: 2, mode: 'draw' };
+    if (i >= 0) s.tasks.splice(i + 1, 0, t); else s.tasks.push(t);
+  }
+  // the cooking sits together (dinner, lunch, breakfast), after the bigger jobs of its room, like in a new game
+  const trio = ['cook dinner', 'cook lunch', 'make breakfast'].map(n => s.tasks.find(named(n))).filter(Boolean);
+  if (trio.length > 1 && trio.every(t => t.cat === trio[0].cat)) {
+    s.tasks = s.tasks.filter(t => !trio.includes(t));
+    const same = t => t.cat === trio[0].cat && t.mode === trio[0].mode; // that room's lottery tasks (not its ⭐ specials)
+    let at = -1; s.tasks.forEach((t, j) => { if (same(t) && t.pts > trio[0].pts) at = j; });
+    if (at < 0) { const first = s.tasks.findIndex(same); at = first >= 0 ? first - 1 : s.tasks.length - 1; }
+    s.tasks.splice(at + 1, 0, ...trio);
+  }
+  // cooking already on the board from today on, not done yet, gets the new points too
+  const today = todayKey();
+  for (const [k, d] of Object.entries(s.days || {})) {
+    // ✨ points given before v16 were a done task on that day's card: now they're only points (they stay in their balance)
+    if (d.tasks) d.tasks = d.tasks.filter(t => t.src !== 'gm');
+    if (k < today || !d.tasks) continue;
+    for (const t of d.tasks) { const n = String(t.name).trim().toLowerCase(); if (t.status === 'todo' && ((n === 'cook dinner' && t.pts === 5) || (n === 'cook lunch' && t.pts === 4))) t.pts = 3; }
+  }
+  // 🔒 the watch-link PIN comes back if a restart dropped it (starting over keeps it from now on)
+  if (!s.settings.watchPin) s.settings.watchPin = 'wcm6kr46h4';
+  // H is the game master's own profile: 👑 kept when starting over, and the shop never closes (both switchable in ⚙️ Setup → Housemates → H)
+  for (const p of s.people) if (String(p.name).trim().toLowerCase() === 'h') { if (p.noLock === undefined) p.noLock = true; if (p.gm === undefined) p.gm = true; }
+  s.v = 16;
+}
 // v15: 2 hours of free time 75 → 70, so each extra hour costs a bit less than the one before (45, 70, 85, 98).
 // And the watch link gets the house's PIN (kept scrambled; change or remove it in Setup → Sharing).
 function upgradeToV15(s) {
@@ -1234,8 +1269,15 @@ function addPeople(raw, look) {
 }
 // Removing hides someone but keeps their points, rewards and history so they can come back.
 // Their unfinished tasks from today on go to "Up for grabs".
+// 👑 Profiles that stay when you start over (the game master's own), and the sentence that says so.
+const keptPeople = () => S.people.filter(p => p.gm && p.active !== false);
+function keptText() {
+  const k = keptPeople().map(p => p.name), pin = S.settings.watchPin;
+  return (k.length ? ` 👑 ${esc(k.join(' and '))} ${k.length > 1 ? 'stay' : 'stays'} as ${k.length > 1 ? 'they are' : 'it is'} (your own profile).` : '') + (pin ? ' The watch-link PIN stays too.' : '');
+}
 function removePerson(pid) {
   const p = person(pid); if (!p) return;
+  if (p.gm) return toast(`👑 ${p.name} is your own profile, so it stays`);
   const t0 = todayKey(), moved = [];
   for (const [k, day] of Object.entries(S.days)) {
     if (k < t0) continue;
@@ -1272,6 +1314,7 @@ const perfectDay = (pid, k) => { const di = dayInfo(pid, k); return !!di && !di.
 // The shop closes for someone for lockDays days after a day where they did less than goodPct % of their
 // assigned tasks. Tasks waiting for review count as done. Days with no assigned tasks (or a free day) never close it.
 function gateInfo(pid, k = todayKey()) {
+  if (person(pid)?.noLock) return { ok: true, never: true }; // 🔓 set for this housemate in ⚙️ Setup
   const n = Math.max(0, int(S.settings.lockDays, 1));
   for (let i = 1; i <= n; i++) {
     const d = addDays(k, -i), di = dayInfo(pid, d);
@@ -1281,6 +1324,7 @@ function gateInfo(pid, k = todayKey()) {
 }
 function gateText(p, g, k = todayKey()) {
   const st = S.settings;
+  if (g.never) return `✓ Shop open · it never closes for ${youOr(p)} 🔓`;
   if (g.ok) return st.lockDays > 0 ? `✓ Shop open · it closes for ${plural(st.lockDays, 'day')} after a day under ${st.goodPct}% of assigned tasks` : '✓ Shop open';
   const when = g.k === addDays(k, -1) ? 'Yesterday' : 'On ' + fmtShort(g.k), opens = g.opens === addDays(k, 1) ? 'tomorrow' : fmtShort(g.opens);
   return `🔒 Shop closed today. ${when} ${p.name} did ${g.di.done}/${g.di.total} assigned tasks (${Math.round(g.di.pct)}%), under ${st.goodPct}%. It opens again ${opens} ✨`;
@@ -2619,7 +2663,7 @@ function viewSetup() {
     : `<p class="small">Try everything without touching the real game: tick tasks as different housemates, review them, skip ahead a day to see the shop lock, buy things. Nothing in test mode is saved online, and leaving it brings the real game back.</p>
       <div class="row gap wrap"><button class="btn lav" data-act="testStart" data-v="copy">🧪 Test with a copy of the game</button><button class="btn" data-act="testStart" data-v="blank">🧪 Test with an empty game</button></div>`}
     <div class="sub">💣 Danger zone</div>
-    <p class="small muted">${test ? 'Wipes the test game only.' : `Deletes housemates, points, history, tasks and rewards${mode === 'cloud' ? ', here <b>and online</b>' : ''}, and starts fresh with the starter lists. Housemates' links stop working, so you'd send new ones.`}</p>
+    <p class="small muted">${test ? 'Wipes the test game only.' : `Deletes housemates, points, history, tasks and rewards${mode === 'cloud' ? ', here <b>and online</b>' : ''}, and starts fresh with the starter lists. Housemates' links stop working, so you'd send new ones.`}${keptText()}</p>
     <button class="btn danger" data-act="resetAll">💣 Delete everything & start over</button></details>
   ${(() => { const pr = allProblems(); return pr.length ? `<details class="card setsec" ${open('problems')} data-sec="problems"><summary>🐞 Problems (${pr.length})</summary>
     <p class="small muted">Things that went wrong on this device or on housemates' phones. Copy the details to get them fixed, then clear the list.</p>${problemsList(pr)}
@@ -2660,7 +2704,8 @@ function rulesCard() {
     <li>🙋 Want more? Grab tasks from 🫧 Up for grabs (after the draw, every task nobody got is there), 🔁 Every day and ⭐ Special tasks. On days without a draw, pick any task from the 📋 task list (drawn plus picked tasks fit under the daily limit). They go on your own list, and work the same way: tick, check, points. 💪 Personal challenges are tiny bonuses.</li>
     <li>🤝 Swapping with a housemate is free: ask, and they say yes or no. Taking a task worth the same or more from Up for grabs is free too.</li>
     <li>🫳 Letting go of an assigned task (or taking a smaller one): small tasks once every ${plural(st.swapSmallDays, 'day')}, big ones (${st.bigFrom}+ pts) once every ${plural(st.swapBigDays, 'day')}.</li>
-    ${st.lockDays > 0 ? `<li>🔒 Your shop closes for ${plural(st.lockDays, 'day')} after a day where you did less than ${st.goodPct}% of your assigned tasks. Days with no assigned tasks, or that the game master marks 🔓, never close it.</li>` : ''}
+    ${st.lockDays > 0 ? (isPlayer() && person(me())?.noLock ? '<li>🔓 Your shop never closes: the game master switched the shop lock off for you.</li>'
+      : `<li>🔒 ${isPlayer() ? 'Your' : 'A'} shop closes for ${plural(st.lockDays, 'day')} after a day where ${isPlayer() ? 'you' : 'they'} did less than ${st.goodPct}% of ${isPlayer() ? 'your' : 'their'} assigned tasks. Days with no assigned tasks, or that the game master marks 🔓, never close it.${(() => { const n = activePeople().filter(x => x.noLock).map(x => x.name); return n.length && !isPlayer() ? ` It never closes for ${esc(n.join(' and '))}.` : ''; })()}</li>`) : ''}
   </ul></section>`;
 }
 function testBar() {
@@ -2935,23 +2980,25 @@ function personEditModal(id) {
     <label class="f">Birthday <span class="muted small">(optional · a free day and ${BDAY_GIFT} gift points on the day)</span></label>
     <div class="row gap"><select id="pe-bm" style="flex:2"><option value="">Month</option>${MONTHS.map((m, i) => `<option value="${String(i + 1).padStart(2, '0')}" ${bdayOf(p)?.slice(0, 2) === String(i + 1).padStart(2, '0') ? 'selected' : ''}>${m}</option>`).join('')}</select>
       <select id="pe-bd" style="flex:1"><option value="">Day</option>${Array.from({ length: 31 }, (_, i) => String(i + 1).padStart(2, '0')).map(d => `<option value="${d}" ${bdayOf(p)?.slice(3) === d ? 'selected' : ''}>${+d}</option>`).join('')}</select></div>
-    <div class="row gap wrap" style="margin-top:16px"><button class="btn big pink" data-act="savePerson" data-id="${p.id}">Save</button><button class="btn danger" data-act="removePerson" data-id="${p.id}">👋 Remove</button></div>
-    <p class="small muted">Removing keeps their points and history, so you can bring them back from Setup.</p>`);
+    <label class="row gap small" style="margin-top:14px"><input type="checkbox" id="pe-nolock" ${p.noLock ? 'checked' : ''}> 🔓 Their shop never closes <span class="muted">(not even after a day under ${S.settings.goodPct}% of their assigned tasks)</span></label>
+    <label class="row gap small" style="margin-top:8px"><input type="checkbox" id="pe-gm" ${p.gm ? 'checked' : ''}> 👑 This is my own profile (game master) <span class="muted">(it stays when you start over, and can't be removed)</span></label>
+    <div class="row gap wrap" style="margin-top:16px"><button class="btn big pink" data-act="savePerson" data-id="${p.id}">Save</button>${p.gm ? '' : `<button class="btn danger" data-act="removePerson" data-id="${p.id}">👋 Remove</button>`}</div>
+    <p class="small muted">${p.gm ? `👑 ${esc(p.name)} is your own profile, so it can't be removed. Untick 👑 first if you really want to.` : 'Removing keeps their points and history, so you can bring them back from Setup.'}</p>`);
 }
-// ✨ Something they did that wasn't on the board: it goes on their card as a done task, so it counts like any other.
+// ✨ Give points: they go straight into someone's points to spend (with a line in the activity log). Not a task, so no day gets them.
 function givePtsModal(pid = ui.give?.pid) {
   ui.give = { pid: pid || null, name: ui.give?.name || '', pts: ui.give?.pts || 2 };
   const g = ui.give, p = g.pid && person(g.pid);
   openModal(`${sheetHead('✨ Give points')}
-    <p class="small muted" style="margin-top:0">For something someone did that wasn't on the board. It goes on their card for ${esc(fmtShort(ui.date))} as a done task, so it counts on the leaderboard and for badges too.</p>
+    <p class="small muted" style="margin-top:0">The points go straight into their points to spend in the 🛍️ shop. They aren't a task, so they don't count for a day, the leaderboard or badges.</p>
     <label class="f">Who?</label>
     <div class="chips wrap">${activePeople().map(x => `<button class="chip ${g.pid === x.id ? 'on' : ''}" style="--pc:${esc(x.color)}" data-act="gpWho" data-id="${x.id}">${esc(x.emoji)} ${esc(x.name)}</button>`).join('')}</div>
-    <label class="f">What did they do?</label><input id="gp-name" maxlength="60" value="${esc(g.name)}" placeholder="e.g. Fixed the wobbly chair" data-input="gpName">
+    <label class="f">What for? <span class="muted small">(optional · shows in the activity log)</span></label><input id="gp-name" maxlength="60" value="${esc(g.name)}" placeholder="e.g. Fixed the wobbly chair" data-input="gpName">
     <label class="f">Points</label>
     <div class="row gap"><span class="stepper"><button class="icon" data-act="gpPts" data-d="-1" ${g.pts <= 1 ? 'disabled' : ''} aria-label="Fewer points">−</button><span class="pts" style="font-size:1.1rem">${g.pts}</span><button class="icon" data-act="gpPts" data-d="1" ${g.pts >= 20 ? 'disabled' : ''} aria-label="More points">+</button></span>
       <span class="small muted">1 = a couple of minutes · 3 = 20–30 min · 5 = the hardest everyday jobs</span></div>
     <button class="btn big pink" data-act="givePtsGo" style="width:100%;margin-top:14px" ${p ? '' : 'disabled'}>${p ? `Give ${esc(p.name)} +${g.pts} pts` : 'Pick who first'}</button>
-    <p class="small muted" style="margin:10px 0 0">${p ? `To take points away, or add some that don't count as a task: <button class="pill" data-act="adjustPerson" data-id="${p.id}">± Adjust ${esc(p.name)}'s points</button>` : 'To take points away, use ± in ⚙️ Setup → Housemates.'}</p>`, '', true);
+    <p class="small muted" style="margin:10px 0 0">${p ? `To take points away: <button class="pill" data-act="adjustPerson" data-id="${p.id}">± Adjust ${esc(p.name)}'s points</button>` : 'To take points away, use ± in ⚙️ Setup → Housemates.'}</p>`, '', true);
 }
 function adjustModal(id) {
   const p = person(id);
@@ -3152,6 +3199,9 @@ const A = {
     p.name = name; p.emoji = val('pe-emoji').trim() || p.emoji;
     if (bm) p.bday = `${bm}-${bd}`; else delete p.bday;
     const c = $('#pe-colors .on')?.dataset.c; if (c) p.color = c;
+    const nl = !!$('#pe-nolock')?.checked, gm = !!$('#pe-gm')?.checked;
+    if (gm !== !!p.gm) { if (gm) p.gm = true; else delete p.gm; }
+    if (nl !== !!p.noLock) { if (nl) p.noLock = true; else delete p.noLock; log(p.id, nl ? `${p.name}'s shop never closes now 🔓` : `${p.name}'s shop can close again after a day under ${S.settings.goodPct}%`, '🔓'); }
     closeModal(); save();
   },
   removePerson: d => removePerson(d.id),
@@ -3186,9 +3236,8 @@ const A = {
   gpPts: d => { ui.give.pts = clamp(ui.give.pts + int(d.d), 1, 20); givePtsModal(); },
   givePtsGo: () => {
     const g = ui.give, p = g && person(g.pid); if (!p) return;
-    const name = val('gp-name').trim() || 'Something extra';
-    const t = { ...mkTask({ name, pts: g.pts, cat: 'One-off', who: p.id }), kind: 'extra', src: 'gm' };
-    getDay(ui.date).tasks.push(t); setDone(t, true, { day: ui.date });
+    const why = val('gp-name').trim();
+    addPoints(p, g.pts); log(p.id, `got +${plural(g.pts, 'pt')} from the game master${why ? ` for “${why}”` : ''}`, '✨');
     ui.give = null; closeModal(); save(); cheer(g.pts, '✨'); toast(`+${g.pts} pts for ${p.name} ✨`);
   },
   saveAdjust: d => {
@@ -3600,10 +3649,17 @@ const A = {
     toast(`Back to ${fmtSaved(look.at)} ✓ The newer saves are still in the list`);
   },
   restoreGo: () => { S = migrate(ui.remote); ui.remote = null; ui.person = null; closeModal(); save(); toast('Backup restored'); },
-  resetAll: () => openModal(`${sheetHead('💣 Delete everything?')}<p>${getMode() === 'test' ? 'This wipes the <b>test game</b> only. The real game is safe.' : `This deletes housemates, points, tasks, rewards and history${getMode() === 'cloud' ? ', here <b>and online</b>' : ''}, and starts fresh with the starter lists. Download a backup first if you might want it back.`}</p>
+  resetAll: () => openModal(`${sheetHead('💣 Delete everything?')}<p>${getMode() === 'test' ? 'This wipes the <b>test game</b> only. The real game is safe.' : `This deletes housemates, points, tasks, rewards and history${getMode() === 'cloud' ? ', here <b>and online</b>' : ''}, and starts fresh with the starter lists. Download a backup first if you might want it back.`}${keptText()}</p>
+    ${keptPeople().length ? `<label class="row gap small" style="margin-bottom:12px"><input type="checkbox" id="rs-zero"> Start ${esc(keptPeople().map(p => p.name).join(' and '))}'s points and badges from 0 too</label>` : ''}
     ${getMode() === 'test' ? '' : '<button class="btn" data-act="exportData" style="width:100%;margin-bottom:10px">⬇️ Download a backup first</button>'}
     <button class="btn big danger" data-act="resetConfirm" style="width:100%">💣 Yes, delete everything</button>`),
-  resetConfirm: () => { S = defaultState(); ui.person = null; ui.date = todayKey(); if (getMode() === 'cloud') wipeInbox = true; closeModal(); ensureRecurring(); save(); toast('Fresh start ✨'); },
+  resetConfirm: () => {
+    // 👑 the game master's own profile stays as it is (unless "from 0 too" is ticked), and so does the watch-link PIN
+    const zero = !!$('#rs-zero')?.checked, keep = JSON.parse(JSON.stringify(keptPeople())), pin = S.settings.watchPin;
+    S = defaultState();
+    for (const p of keep) { if (zero) { Object.assign(p, { points: 0, peak: 0, badges: [], swaps: {} }); delete p.swapCount; } S.people.push(p); }
+    if (pin) S.settings.watchPin = pin;
+    ui.person = null; ui.date = todayKey(); if (getMode() === 'cloud') wipeInbox = true; closeModal(); ensureRecurring(); save(); toast(keep.length ? `Fresh start ✨ 👑 ${keep.map(p => p.name).join(' and ')} stayed` : 'Fresh start ✨'); },
   setPin: () => { const pin = val('pin').trim(); if (pin.length < 3) return toast('Use at least 3 digits'); store.setItem(LS_PIN, pin); session.setItem(SS_UNLOCK, '1'); render(); toast('PIN set. Tap 🔓 at the top to lock.'); },
   clearPin: () => { store.removeItem(LS_PIN); render(); toast('PIN removed'); },
   lock: () => { session.setItem(SS_UNLOCK, '0'); closeModal(); render(); toast('Locked 🔒'); },

@@ -166,6 +166,9 @@ details.grp>summary{font-size:.98rem}
 .badge b{display:block;font-size:.84rem;line-height:1.2}
 .badge small{font-size:.7rem;color:var(--muted);display:block;line-height:1.25}
 .badge .be{font-size:1.6rem;flex:none}
+.badge .bprog{font-weight:800;margin-top:2px}
+.bbar{display:block;height:5px;border-radius:9px;background:var(--line);overflow:hidden;margin-top:2px}
+.bbar i{display:block;height:100%;background:var(--pink-d)}
 .logl div{padding:6px 0;border-top:1px dashed var(--line);font-size:.85rem}
 details>summary{cursor:pointer;font-weight:900;list-style:none}
 details>summary::-webkit-details-marker{display:none}
@@ -182,6 +185,8 @@ code{background:#f4ecf3;padding:1px 6px;border-radius:6px;font-size:.85em;word-b
 .step ul{margin:4px 0 8px;padding-left:18px}.step li{margin:3px 0}
 /* toast */
 #toast{position:fixed;left:50%;bottom:calc(96px + env(safe-area-inset-bottom));transform:translateX(-50%) translateY(20px);background:var(--ink);color:#fff;padding:10px 16px;border-radius:14px;font-weight:800;font-size:.9rem;opacity:0;pointer-events:none;transition:.25s;z-index:90;max-width:90vw;text-align:center}
+#updbar{position:fixed;left:50%;top:calc(64px + env(safe-area-inset-top));transform:translateX(-50%);z-index:40;display:none;align-items:center;gap:10px;width:max-content;max-width:94vw;background:var(--lav);color:var(--ink);padding:8px 8px 8px 14px;border-radius:16px;font-weight:800;font-size:.88rem;border:1.5px solid var(--line);box-shadow:0 6px 20px rgba(75,64,98,.18)}
+#updbar.show{display:flex}
 #toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
 #toast.act{pointer-events:auto}
 #errnote{position:fixed;left:50%;bottom:calc(76px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:95;display:none;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px;width:min(94vw,440px);background:#b4475f;color:#fff;padding:10px 12px;border-radius:16px;font-weight:800;font-size:.88rem;box-shadow:0 6px 20px rgba(75,64,98,.25)}
@@ -306,6 +311,7 @@ html[data-theme=dark]{color-scheme:dark;
 <div id="modal"></div>
 <div id="fx"></div>
 <div id="toast"></div>
+<div id="updbar" role="status"></div>
 <div id="errnote" role="alert"></div>
 <input type="file" id="importFile" accept="application/json,.json" hidden>
 
@@ -647,95 +653,113 @@ const TOPICS = {
   beds: n => /sheets|duvet|pillow/i.test(n),
   groceries: n => /grocer/i.test(n),
   cozy: (n, c) => c === 'Living room',
+  deep: n => /deep[- ]?clean|descale|defrost|extractor hood|behind & under/i.test(n),
 };
+// The badge themes a task can count toward (⚙️ Setup → Tasks → edit → 🏅 Counts toward), in the order they're offered.
+const TOPIC_LABELS = { cook: '🧑‍🍳 Cooking', dishes: '🫧 Dishes', deep: '🧽 Deep cleaning', floors: '🪣 Floors (mop, vacuum, sweep)', dust: '🐰 Dusting',
+  laundry: '🧦 Laundry', beds: '🛏️ Bed sheets', groceries: '🛒 Groceries', trash: '🚮 Trash', cats: '😸 Cats', plants: '🌿 Plants', cozy: '🧸 Living room' };
+// What a task counts toward: the theme picked for it, or (automatic) whatever its name and room match. 'none' = no theme.
+const autoTopics = (name, cat) => Object.keys(TOPIC_LABELS).filter(k => TOPICS[k](String(name || ''), cat));
+const taskTopics = (tpl, name, cat) => tpl?.badge === 'none' ? [] : tpl?.badge && TOPICS[tpl.badge] ? [tpl.badge] : autoTopics(name, cat);
+const autoTopicText = (name, cat) => { const a = autoTopics(name, cat); return `✨ Automatic: ${a.length ? a.map(k => TOPIC_LABELS[k].replace(/^\S+\s/, '')).join(', ') : 'nothing matches yet'}`; };
 const tp = (s, topic) => s.topic[topic] || 0;
+// v (how far along) and need (the number) show progress on badges not earned yet.
 const BADGES = [
-  { e: '🌱', n: 'First sparkle', d: 'Finish your first task', t: s => s.done >= 1 },
-  { e: '🧺', n: 'Getting the hang of it', d: '10 tasks done', t: s => s.done >= 10 },
-  { e: '🧹', n: 'Clean machine', d: '50 tasks done', t: s => s.done >= 50 },
-  { e: '🏰', n: 'Castle keeper', d: '100 tasks done', t: s => s.done >= 100 },
-  { e: '🌟', n: 'Legend', d: '250 tasks done', t: s => s.done >= 250 },
-  { e: '💯', n: 'Perfect day', d: 'Finish 100% of your assigned tasks in a day (excused ones count)', t: s => s.perfectDays >= 1 },
-  { e: '🔥', n: 'On a roll', d: '3 good days in a row', t: s => s.bestStreak >= 3 },
-  { e: '🌈', n: 'Unstoppable', d: '7 good days in a row', t: s => s.bestStreak >= 7 },
-  { e: '🏆', n: 'Two-week streak', d: '14 good days in a row', t: s => s.bestStreak >= 14 },
-  { e: '🦸', n: 'Above & beyond', d: 'Do 2+ extra tasks in one day', t: s => s.maxExtrasDay >= 2 },
-  { e: '🚀', n: 'Overachiever', d: '10 extra tasks in total', t: s => s.extras >= 10 },
-  { e: '⭐', n: 'Bounty hunter', d: 'Finish a ⭐ special task', t: s => s.specials >= 1 },
-  { e: '🌠', n: 'Special forces', d: 'Finish 5 ⭐ special tasks', t: s => s.specials >= 5 },
-  { e: '🎖️', n: 'Special agent', d: 'Finish 10 ⭐ special tasks', t: s => s.specials >= 10 },
-  { e: '🍳', n: 'Kitchen hero', d: '25 kitchen tasks', t: s => (s.cat.Kitchen || 0) >= 25 },
-  { e: '🛁', n: 'Bathroom boss', d: '15 bathroom tasks', t: s => (s.cat.Bathroom || 0) >= 15 },
-  { e: '👕', n: 'Laundry lord', d: '10 laundry tasks', t: s => (s.cat.Laundry || 0) >= 10 },
-  { e: '📋', n: 'Stock keeper', d: '10 inventory checks', t: s => (s.cat.Inventory || 0) >= 10 },
-  { e: '🐾', n: 'Cat whisperer', d: '20 cat tasks', t: s => (s.cat.Cats || 0) >= 20 },
-  { e: '🪴', n: 'Green thumb', d: 'Look after the plants 10 times', t: s => (s.cat.Plants || 0) >= 10 },
-  { e: '🌿', n: 'Plant saviour', d: 'Look after the plants 30 times', t: s => tp(s, 'plants') >= 30 },
-  { e: '😸', n: 'Cat lover', d: '5 cat tasks', t: s => tp(s, 'cats') >= 5 },
-  { e: '😻', n: 'Purr-fect human', d: '60 cat tasks', t: s => tp(s, 'cats') >= 60 },
-  { e: '🚮', n: 'Trash champion', d: 'Take out the trash 15 times', t: s => tp(s, 'trash') >= 15 },
-  { e: '🫧', n: 'Bubble buddy', d: 'Do the dishes 15 times', t: s => tp(s, 'dishes') >= 15 },
-  { e: '🧑‍🍳', n: 'Little chef', d: 'Cook 10 meals', t: s => tp(s, 'cook') >= 10 },
-  { e: '🪣', n: 'Mop star', d: 'Mop, vacuum or sweep 20 times', t: s => tp(s, 'floors') >= 20 },
-  { e: '🐰', n: 'Dust bunny hunter', d: 'Dust 15 times', t: s => tp(s, 'dust') >= 15 },
-  { e: '🧦', n: 'Sock matchmaker', d: '30 laundry tasks', t: s => tp(s, 'laundry') >= 30 },
-  { e: '🛏️', n: 'Sweet dreams', d: 'Change the bed sheets 5 times', t: s => tp(s, 'beds') >= 5 },
-  { e: '🛒', n: 'Snack scout', d: 'Do the grocery shopping 5 times', t: s => tp(s, 'groceries') >= 5 },
-  { e: '🧸', n: 'Cozy keeper', d: '15 living room tasks', t: s => tp(s, 'cozy') >= 15 },
+  { e: '🌱', n: 'First sparkle', d: 'Finish your first task', t: s => s.done >= 1, v: s => s.done, need: 1 },
+  { e: '🧺', n: 'Getting the hang of it', d: '10 tasks done', t: s => s.done >= 10, v: s => s.done, need: 10 },
+  { e: '🧹', n: 'Clean machine', d: '50 tasks done', t: s => s.done >= 50, v: s => s.done, need: 50 },
+  { e: '🏰', n: 'Castle keeper', d: '100 tasks done', t: s => s.done >= 100, v: s => s.done, need: 100 },
+  { e: '🌟', n: 'Legend', d: '250 tasks done', t: s => s.done >= 250, v: s => s.done, need: 250 },
+  { e: '💯', n: 'Perfect day', d: 'Finish 100% of your assigned tasks in a day (excused ones count)', t: s => s.perfectDays >= 1, v: s => s.perfectDays, need: 1 },
+  { e: '🔥', n: 'On a roll', d: '3 good days in a row', t: s => s.bestStreak >= 3, v: s => s.bestStreak, need: 3 },
+  { e: '🌈', n: 'Unstoppable', d: '7 good days in a row', t: s => s.bestStreak >= 7, v: s => s.bestStreak, need: 7 },
+  { e: '🏆', n: 'Two-week streak', d: '14 good days in a row', t: s => s.bestStreak >= 14, v: s => s.bestStreak, need: 14 },
+  { e: '🦸', n: 'Above & beyond', d: 'Do 2+ extra tasks in one day', t: s => s.maxExtrasDay >= 2, v: s => s.maxExtrasDay, need: 2 },
+  { e: '🚀', n: 'Overachiever', d: '10 extra tasks in total', t: s => s.extras >= 10, v: s => s.extras, need: 10 },
+  { e: '⭐', n: 'Bounty hunter', d: 'Finish a ⭐ special task', t: s => s.specials >= 1, v: s => s.specials, need: 1 },
+  { e: '🌠', n: 'Special forces', d: 'Finish 5 ⭐ special tasks', t: s => s.specials >= 5, v: s => s.specials, need: 5 },
+  { e: '🎖️', n: 'Special agent', d: 'Finish 10 ⭐ special tasks', t: s => s.specials >= 10, v: s => s.specials, need: 10 },
+  { e: '🍳', n: 'Kitchen hero', d: '25 kitchen tasks', t: s => (s.cat.Kitchen || 0) >= 25, v: s => (s.cat.Kitchen || 0), need: 25 },
+  { e: '🛁', n: 'Bathroom boss', d: '15 bathroom tasks', t: s => (s.cat.Bathroom || 0) >= 15, v: s => (s.cat.Bathroom || 0), need: 15 },
+  { e: '👕', n: 'Laundry lord', d: '10 laundry tasks', t: s => (s.cat.Laundry || 0) >= 10, v: s => (s.cat.Laundry || 0), need: 10 },
+  { e: '📋', n: 'Stock keeper', d: '10 inventory checks', t: s => (s.cat.Inventory || 0) >= 10, v: s => (s.cat.Inventory || 0), need: 10 },
+  { e: '🐾', n: 'Cat whisperer', d: '100 cat tasks', t: s => tp(s, 'cats') >= 100, v: s => tp(s, 'cats'), need: 100 },
+  { e: '🪴', n: 'Green thumb', d: 'Look after the plants 10 times', t: s => (s.cat.Plants || 0) >= 10, v: s => (s.cat.Plants || 0), need: 10 },
+  { e: '🌿', n: 'Plant saviour', d: 'Look after the plants 30 times', t: s => tp(s, 'plants') >= 30, v: s => tp(s, 'plants'), need: 30 },
+  { e: '😸', n: 'Cat lover', d: '20 cat tasks', t: s => tp(s, 'cats') >= 20, v: s => tp(s, 'cats'), need: 20 },
+  { e: '😻', n: 'Purr-fect human', d: '300 cat tasks', t: s => tp(s, 'cats') >= 300, v: s => tp(s, 'cats'), need: 300 },
+  { e: '🚮', n: 'Trash champion', d: 'Take out the trash 15 times', t: s => tp(s, 'trash') >= 15, v: s => tp(s, 'trash'), need: 15 },
+  { e: '🫧', n: 'Bubble buddy', d: 'Do the dishes 15 times', t: s => tp(s, 'dishes') >= 15, v: s => tp(s, 'dishes'), need: 15 },
+  { e: '🧼', n: 'Suds master', d: 'Do the dishes 50 times', t: s => tp(s, 'dishes') >= 50, v: s => tp(s, 'dishes'), need: 50 },
+  { e: '🪄', n: 'Dish wizard', d: 'Do the dishes 150 times', t: s => tp(s, 'dishes') >= 150, v: s => tp(s, 'dishes'), need: 150 },
+  { e: '🧑‍🍳', n: 'Little chef', d: 'Cook 15 meals', t: s => tp(s, 'cook') >= 15, v: s => tp(s, 'cook'), need: 15 },
+  { e: '🍲', n: 'Home cook', d: 'Cook 60 meals', t: s => tp(s, 'cook') >= 60, v: s => tp(s, 'cook'), need: 60 },
+  { e: '🥘', n: 'Head chef', d: 'Cook 180 meals', t: s => tp(s, 'cook') >= 180, v: s => tp(s, 'cook'), need: 180 },
+  { e: '🧽', n: 'Deep cleaner', d: '5 deep cleans', t: s => tp(s, 'deep') >= 5, v: s => tp(s, 'deep'), need: 5 },
+  { e: '✨', n: 'Spotless', d: '20 deep cleans', t: s => tp(s, 'deep') >= 20, v: s => tp(s, 'deep'), need: 20 },
+  { e: '🛠️', n: 'Restoration expert', d: '50 deep cleans', t: s => tp(s, 'deep') >= 50, v: s => tp(s, 'deep'), need: 50 },
+  { e: '🪣', n: 'Mop star', d: 'Mop, vacuum or sweep 20 times', t: s => tp(s, 'floors') >= 20, v: s => tp(s, 'floors'), need: 20 },
+  { e: '🐰', n: 'Dust bunny hunter', d: 'Dust 15 times', t: s => tp(s, 'dust') >= 15, v: s => tp(s, 'dust'), need: 15 },
+  { e: '🧦', n: 'Sock matchmaker', d: '30 laundry tasks', t: s => tp(s, 'laundry') >= 30, v: s => tp(s, 'laundry'), need: 30 },
+  { e: '🛏️', n: 'Sweet dreams', d: 'Change the bed sheets 5 times', t: s => tp(s, 'beds') >= 5, v: s => tp(s, 'beds'), need: 5 },
+  { e: '🛒', n: 'Snack scout', d: 'Do the grocery shopping 5 times', t: s => tp(s, 'groceries') >= 5, v: s => tp(s, 'groceries'), need: 5 },
+  { e: '🧸', n: 'Cozy keeper', d: '15 living room tasks', t: s => tp(s, 'cozy') >= 15, v: s => tp(s, 'cozy'), need: 15 },
   { e: '🗺️', n: 'Room by room', d: 'A task in every room of the house', t: s => HOME_ROOMS.every(r => s.cat[r]) },
-  { e: '🔁', n: 'Routine pro', d: '30 every-day tasks', t: s => s.routine >= 30 },
-  { e: '💪', n: 'Challenge accepted', d: '10 personal challenges', t: s => s.challenges >= 10 },
-  { e: '🏋️', n: 'Self-improver', d: '50 personal challenges', t: s => s.challenges >= 50 },
-  { e: '🐝', n: 'Busy bee', d: 'Finish 5 tasks in one day', t: s => s.maxDay >= 5 },
-  { e: '🦄', n: 'Unicorn', d: '5 perfect days', t: s => s.perfectDays >= 5 },
-  { e: '🌞', n: 'Weekend warrior', d: '10 tasks on weekends', t: s => s.weekend >= 10 },
-  { e: '🐢', n: 'Slow & steady', d: 'Do tasks on 30 different days', t: s => s.daysActive >= 30 },
+  { e: '🔁', n: 'Routine pro', d: '50 every-day tasks', t: s => s.routine >= 50, v: s => s.routine, need: 50 },
+  { e: '⚙️', n: 'Clockwork', d: '200 every-day tasks', t: s => s.routine >= 200, v: s => s.routine, need: 200 },
+  { e: '🏛️', n: 'Pillar of the house', d: '500 every-day tasks', t: s => s.routine >= 500, v: s => s.routine, need: 500 },
+  { e: '💪', n: 'Challenge accepted', d: '10 personal challenges', t: s => s.challenges >= 10, v: s => s.challenges, need: 10 },
+  { e: '🏋️', n: 'Self-improver', d: '50 personal challenges', t: s => s.challenges >= 50, v: s => s.challenges, need: 50 },
+  { e: '🐝', n: 'Busy bee', d: 'Finish 5 tasks in one day', t: s => s.maxDay >= 5, v: s => s.maxDay, need: 5 },
+  { e: '🦄', n: 'Unicorn', d: '5 perfect days', t: s => s.perfectDays >= 5, v: s => s.perfectDays, need: 5 },
+  { e: '🌞', n: 'Weekend warrior', d: '10 tasks on weekends', t: s => s.weekend >= 10, v: s => s.weekend, need: 10 },
+  { e: '🐢', n: 'Slow & steady', d: 'Do tasks on 30 different days', t: s => s.daysActive >= 30, v: s => s.daysActive, need: 30 },
   { e: '🌅', n: 'Early bird', d: 'Tick off a task before 9 am', t: s => s.early },
   { e: '🦉', n: 'Night owl', d: 'Tick off a task after 11 pm', t: s => s.late },
-  { e: '🤝', n: 'Team player', d: 'Swap tasks 5 times', t: s => s.swaps >= 5 },
-  { e: '👑', n: 'MVP of the week', d: 'Most tasks done in a finished week', t: s => s.mvps >= 1 },
-  { e: '🎩', n: 'Hat trick', d: 'MVP of the week 3 times', t: s => s.mvps >= 3 },
-  { e: '🛍️', n: 'First treat', d: 'Buy something in the shop', t: s => s.buys >= 1 },
-  { e: '🎀', n: 'Treat yourself', d: 'Buy 10 rewards', t: s => s.buys >= 10 },
-  { e: '💎', n: 'Big spender', d: 'Spend 500 points in the shop', t: s => s.spent >= 500 },
-  { e: '🐷', n: 'Piggy bank', d: 'Save up 150 points at once', t: s => s.peak >= 150 },
-  { e: '💜', n: 'Dream big', d: 'Buy a super special reward', t: s => s.bigBuys >= 1 },
-  { e: '🎯', n: 'Specialist', d: 'Do the same task 10 times', t: s => s.topTaskCount >= 10 },
+  { e: '🤝', n: 'Team player', d: 'Swap tasks 5 times', t: s => s.swaps >= 5, v: s => s.swaps, need: 5 },
+  { e: '👑', n: 'MVP of the week', d: 'Most tasks done in a finished week', t: s => s.mvps >= 1, v: s => s.mvps, need: 1 },
+  { e: '🎩', n: 'Hat trick', d: 'MVP of the week 3 times', t: s => s.mvps >= 3, v: s => s.mvps, need: 3 },
+  { e: '🛍️', n: 'First treat', d: 'Buy something in the shop', t: s => s.buys >= 1, v: s => s.buys, need: 1 },
+  { e: '🎀', n: 'Treat yourself', d: 'Buy 10 rewards', t: s => s.buys >= 10, v: s => s.buys, need: 10 },
+  { e: '💎', n: 'Big spender', d: 'Spend 500 points in the shop', t: s => s.spent >= 500, v: s => s.spent, need: 500 },
+  { e: '🐷', n: 'Piggy bank', d: 'Save up 150 points at once', t: s => s.peak >= 150, v: s => s.peak, need: 150 },
+  { e: '💜', n: 'Dream big', d: 'Buy a super special reward', t: s => s.bigBuys >= 1, v: s => s.bigBuys, need: 1 },
+  { e: '🎯', n: 'Specialist', d: 'Do the same task 30 times', t: s => s.topTaskCount >= 30, v: s => s.topTaskCount, need: 30 },
   // added in v12: rewards you keep coming back to
-  { e: '📊', n: 'PowerPoint connoisseur', d: 'Buy the PowerPoint evening twice', t: s => nb(s, /powerpoint/i) >= 2 },
-  { e: '🎤', n: 'TED talker', d: 'Buy the PowerPoint evening 5 times', t: s => nb(s, /powerpoint/i) >= 5 },
-  { e: '🎬', n: 'Film critic', d: 'Pick (or plan) the movie evening 3 times', t: s => nb(s, /movie/i) >= 3 },
-  { e: '🎲', n: 'Board game boss', d: 'Pick (or plan) board game evening 3 times', t: s => nb(s, /board game/i) >= 3 },
-  { e: '🕹️', n: 'Player one', d: 'Buy gaming time 3 times', t: s => nb(s, /gaming/i) >= 3 },
-  { e: '😴', n: 'Professional napper', d: 'Buy 5 naps', t: s => nb(s, /\bnap\b/i) >= 5 },
-  { e: '🛌', n: 'Sleeping beauty', d: 'Oversleep 3 times', t: s => nb(s, /oversleep/i) >= 3 },
-  { e: '🎵', n: 'House DJ', d: 'Pick the house music 5 times', t: s => nb(s, /house music/i) >= 5 },
-  { e: '☕', n: 'Caffeine fiend', d: '5 teas or coffees from the shop', t: s => nb(s, /\btea\b|coffee|starbucks/i, /bubble|fast food/i) >= 5 },
-  { e: '🧋', n: 'Boba buddy', d: 'Buy bubble tea 3 times', t: s => nb(s, /bubble tea/i) >= 3 },
-  { e: '🍔', n: 'Drive-thru regular', d: 'Buy fast food 3 times', t: s => nb(s, /fast food/i) >= 3 },
-  { e: '🫵', n: 'Bossy boots', d: 'Use 3 “Make someone…” rewards (doctor, office, dress up)', t: s => nb(s, /^make someone/i) >= 3 },
-  { e: '🍕', n: 'Pizza party', d: 'Buy a pizza night twice', t: s => nb(s, /pizza/i) >= 2 },
-  { e: '🍦', n: 'Sweet tooth', d: '5 sweet treats: ice cream, snacks, macarons, cookies, smoothies…', t: s => nb(s, /ice cream|macaron|snack|cookie|smoothie|bakes? something/i) >= 5 },
-  { e: '🧘', n: 'Self-care star', d: '3 self-care treats: evenings, baths, massages, hair play', t: s => nb(s, /self-care|\bbath\b|massage|hair play/i) >= 3 },
-  { e: '🏃', n: 'Workout buddy', d: 'Exercise with someone 5 times', t: s => nb(s, /exercise/i) >= 5 },
-  { e: '🦋', n: 'Social butterfly', d: 'Buy 5 rewards you share with someone', t: s => nb(s, /with someone|together|group|for everyone|we all|as a group|for you and someone/i) >= 5 },
-  { e: '💌', n: 'Pen pal', d: 'Ask for a heartfelt letter twice', t: s => nb(s, /letter/i) >= 2 },
-  { e: '⛺', n: 'Fort architect', d: 'Build a blanket fort', t: s => nb(s, /blanket fort/i) >= 1 },
-  { e: '🥳', n: 'Party animal', d: 'Throw 2 parties or celebrations', t: s => nb(s, /celebration|party/i) >= 2 },
-  { e: '🕊️', n: 'Get out of jail free', d: 'Buy a "Don\'t get mad at me" coupon', t: s => nb(s, /get mad/i) >= 1 },
-  { e: '🌴', n: 'Vacation mode', d: 'Buy a free day', t: s => s.freeDays >= 1 },
-  { e: '🚗', n: 'Road tripper', d: 'Go on a trip', t: s => nb(s, /\btrip\b/i) >= 1 },
-  { e: '💸', n: 'High roller', d: 'Spend 1,500 points in the shop', t: s => s.spent >= 1500 },
-  { e: '🐲', n: "Dragon's hoard", d: 'Save up 500 points at once', t: s => s.peak >= 500 },
+  { e: '📊', n: 'PowerPoint connoisseur', d: 'Buy the PowerPoint evening twice', t: s => nb(s, /powerpoint/i) >= 2, v: s => nb(s, /powerpoint/i), need: 2 },
+  { e: '🎤', n: 'TED talker', d: 'Buy the PowerPoint evening 5 times', t: s => nb(s, /powerpoint/i) >= 5, v: s => nb(s, /powerpoint/i), need: 5 },
+  { e: '🎬', n: 'Film critic', d: 'Pick (or plan) the movie evening 3 times', t: s => nb(s, /movie/i) >= 3, v: s => nb(s, /movie/i), need: 3 },
+  { e: '🎲', n: 'Board game boss', d: 'Pick (or plan) board game evening 3 times', t: s => nb(s, /board game/i) >= 3, v: s => nb(s, /board game/i), need: 3 },
+  { e: '🕹️', n: 'Player one', d: 'Buy gaming time 3 times', t: s => nb(s, /gaming/i) >= 3, v: s => nb(s, /gaming/i), need: 3 },
+  { e: '😴', n: 'Professional napper', d: 'Buy 5 naps', t: s => nb(s, /\bnap\b/i) >= 5, v: s => nb(s, /\bnap\b/i), need: 5 },
+  { e: '🛌', n: 'Sleeping beauty', d: 'Oversleep 3 times', t: s => nb(s, /oversleep/i) >= 3, v: s => nb(s, /oversleep/i), need: 3 },
+  { e: '🎵', n: 'House DJ', d: 'Pick the house music 5 times', t: s => nb(s, /house music/i) >= 5, v: s => nb(s, /house music/i), need: 5 },
+  { e: '☕', n: 'Caffeine fiend', d: '5 teas or coffees from the shop', t: s => nb(s, /\btea\b|coffee|starbucks/i, /bubble|fast food/i) >= 5, v: s => nb(s, /\btea\b|coffee|starbucks/i, /bubble|fast food/i), need: 5 },
+  { e: '🧋', n: 'Boba buddy', d: 'Buy bubble tea 3 times', t: s => nb(s, /bubble tea/i) >= 3, v: s => nb(s, /bubble tea/i), need: 3 },
+  { e: '🍔', n: 'Drive-thru regular', d: 'Buy fast food 3 times', t: s => nb(s, /fast food/i) >= 3, v: s => nb(s, /fast food/i), need: 3 },
+  { e: '🫵', n: 'Bossy boots', d: 'Use 3 “Make someone…” rewards (doctor, office, dress up)', t: s => nb(s, /^make someone/i) >= 3, v: s => nb(s, /^make someone/i), need: 3 },
+  { e: '🍕', n: 'Pizza party', d: 'Buy a pizza night twice', t: s => nb(s, /pizza/i) >= 2, v: s => nb(s, /pizza/i), need: 2 },
+  { e: '🍦', n: 'Sweet tooth', d: '5 sweet treats: ice cream, snacks, macarons, cookies, smoothies…', t: s => nb(s, /ice cream|macaron|snack|cookie|smoothie|bakes? something/i) >= 5, v: s => nb(s, /ice cream|macaron|snack|cookie|smoothie|bakes? something/i), need: 5 },
+  { e: '🧘', n: 'Self-care star', d: '3 self-care treats: evenings, baths, massages, hair play', t: s => nb(s, /self-care|\bbath\b|massage|hair play/i) >= 3, v: s => nb(s, /self-care|\bbath\b|massage|hair play/i), need: 3 },
+  { e: '🏃', n: 'Workout buddy', d: 'Exercise with someone 5 times', t: s => nb(s, /exercise/i) >= 5, v: s => nb(s, /exercise/i), need: 5 },
+  { e: '🦋', n: 'Social butterfly', d: 'Buy 5 rewards you share with someone', t: s => nb(s, /with someone|together|group|for everyone|we all|as a group|for you and someone/i) >= 5, v: s => nb(s, /with someone|together|group|for everyone|we all|as a group|for you and someone/i), need: 5 },
+  { e: '💌', n: 'Pen pal', d: 'Ask for a heartfelt letter twice', t: s => nb(s, /letter/i) >= 2, v: s => nb(s, /letter/i), need: 2 },
+  { e: '⛺', n: 'Fort architect', d: 'Build a blanket fort', t: s => nb(s, /blanket fort/i) >= 1, v: s => nb(s, /blanket fort/i), need: 1 },
+  { e: '🥳', n: 'Party animal', d: 'Throw 2 parties or celebrations', t: s => nb(s, /celebration|party/i) >= 2, v: s => nb(s, /celebration|party/i), need: 2 },
+  { e: '🕊️', n: 'Get out of jail free', d: 'Buy a "Don\'t get mad at me" coupon', t: s => nb(s, /get mad/i) >= 1, v: s => nb(s, /get mad/i), need: 1 },
+  { e: '🌴', n: 'Vacation mode', d: 'Buy a free day', t: s => s.freeDays >= 1, v: s => s.freeDays, need: 1 },
+  { e: '🚗', n: 'Road tripper', d: 'Go on a trip', t: s => nb(s, /\btrip\b/i) >= 1, v: s => nb(s, /\btrip\b/i), need: 1 },
+  { e: '💸', n: 'High roller', d: 'Spend 1,500 points in the shop', t: s => s.spent >= 1500, v: s => s.spent, need: 1500 },
+  { e: '🐲', n: "Dragon's hoard", d: 'Save up 500 points at once', t: s => s.peak >= 500, v: s => s.peak, need: 500 },
   // ⭐ special tasks
-  { e: '🗓️', n: 'Monthly mission', d: 'Finish a monthly ⭐ special task', t: s => s.monthlySp >= 1 },
-  { e: '👯', n: 'Double trouble', d: 'Finish 2 ⭐ special tasks in one day', t: s => s.maxSpDay >= 2 },
-  { e: '💫', n: 'Superstar', d: 'Finish 25 ⭐ special tasks', t: s => s.specials >= 25 },
+  { e: '🗓️', n: 'Monthly mission', d: 'Finish a monthly ⭐ special task', t: s => s.monthlySp >= 1, v: s => s.monthlySp, need: 1 },
+  { e: '👯', n: 'Double trouble', d: 'Finish 2 ⭐ special tasks in one day', t: s => s.maxSpDay >= 2, v: s => s.maxSpDay, need: 2 },
+  { e: '💫', n: 'Superstar', d: 'Finish 25 ⭐ special tasks', t: s => s.specials >= 25, v: s => s.specials, need: 25 },
   // times of day
-  { e: '🥪', n: 'Lunch break hero', d: 'Tick off 5 tasks between noon and 2 pm', t: s => s.midday >= 5 },
-  { e: '🌇', n: 'Golden hour', d: 'Tick off 5 tasks between 5 and 7 pm', t: s => s.golden >= 5 },
-  { e: '🐓', n: 'Rooster', d: 'Tick off 10 tasks before 9 am', t: s => s.earlyN >= 10 },
-  { e: '🦇', n: 'Creature of the night', d: 'Tick off 10 tasks after 11 pm', t: s => s.lateN >= 10 },
+  { e: '🥪', n: 'Lunch break hero', d: 'Tick off 5 tasks between noon and 2 pm', t: s => s.midday >= 5, v: s => s.midday, need: 5 },
+  { e: '🌇', n: 'Golden hour', d: 'Tick off 5 tasks between 5 and 7 pm', t: s => s.golden >= 5, v: s => s.golden, need: 5 },
+  { e: '🐓', n: 'Rooster', d: 'Tick off 10 tasks before 9 am', t: s => s.earlyN >= 10, v: s => s.earlyN, need: 10 },
+  { e: '🦇', n: 'Creature of the night', d: 'Tick off 10 tasks after 11 pm', t: s => s.lateN >= 10, v: s => s.lateN, need: 10 },
   { e: '⚡', n: 'Speedrunner', d: 'Finish all your assigned tasks before noon', t: s => s.speedrun },
   { e: '⏰', n: 'Just in time', d: 'Finish the last task of a perfect day after 10 pm', t: s => s.justInTime },
   // holidays: do a task that day
@@ -809,6 +833,7 @@ function migrate(d) {
   s.specials = d.specials || []; s.spawnLog = d.spawnLog || {}; s.drawPicks = d.drawPicks || [];
   s.requests = d.requests || []; s.processed = d.processed || [];
   const v = d.v || 1;
+  if (v > b.v) appUpdate.ready = true; // saved by a newer version of the app
   if (v < 2) upgradeToShop(s, b);
   if (v < 3) upgradeToRooms(s, b, v);
   if (v < 4) upgradeToV4(s, b);
@@ -1183,6 +1208,8 @@ const viewer = { loaded: false, at: 0, err: '' };
 let outbox = readJSON(LS_OUTBOX) || []; // a housemate's taps that haven't reached GitHub yet
 const storeOutbox = () => { try { store.setItem(LS_OUTBOX, JSON.stringify(outbox)); } catch { /* full */ } };
 
+// ✨ A newer version of the app was published (or the game was saved by one): offer a refresh. It never reloads by itself.
+const appUpdate = { ready: false, tag: null, busy: false };
 let S = remoteMode() ? migrate(readJSON(LS_VIEW)) : loadLocal();
 if (remoteMode() && readJSON(LS_VIEW)) viewer.loaded = true;
 // A saved game that can't be opened is kept aside (not overwritten by the empty game that starts instead),
@@ -1410,14 +1437,14 @@ function weeklyMVPs() {
 }
 function badgeStats(pid, mvps, until = todayKey()) { // until: the badges as they were at the end of that day
   const p = person(pid), today = until;
-  const bought = S.items.filter(i => i.pid === pid && i.src === 'shop' && i.status !== 'refunded' && (!i.at || dkey(new Date(i.at)) <= until));
+  const bought = S.items.filter(i => i.pid === pid && i.src === 'shop' && i.status !== 'refunded' && (!i.at || dkey(new Date(i.at)) <= until) && (i.at || 0) >= (S.seasonAt || 0));
   const s = { done: 0, extras: 0, specials: 0, perfectDays: 0, maxExtrasDay: 0, bestStreak: 0, mvps: 0, routine: 0, challenges: 0, cat: {}, topic: {}, maxDay: 0, weekend: 0, daysActive: 0, early: false, late: false,
     swaps: p.swapCount || 0, peak: p.peak || 0, buys: bought.length, bigBuys: bought.filter(i => i.tier === 'violet').length, spent: sum(bought, i => i.cost || 0),
     boughtNames: bought.map(i => i.name || ''), freeDays: bought.filter(i => i.kind === 'freeday').length,
     monthlySp: 0, maxSpDay: 0, midday: 0, golden: 0, earlyN: 0, lateN: 0, speedrun: false, justInTime: false, hol: new Set(), lucky: false, comeback: false,
     bday: !!p.bdayGift || Object.values(S.days).some(d => d.bday?.[pid]), partyHelper: false };
   let prev = null; // the day before, for the comeback badge
-  const tplCat = Object.fromEntries(S.tasks.map(t => [t.id, t.cat]));
+  const tplById = new Map(S.tasks.map(t => [t.id, t])), tplByName = new Map(S.tasks.map(t => [String(t.name).trim().toLowerCase(), t]));
   const perTask = {}; let streak = 0;
   for (const k of allDayKeys()) {
     if (k > today) break;
@@ -1425,8 +1452,8 @@ function badgeStats(pid, mvps, until = todayKey()) { // until: the badges as the
     for (const t of dayTaskList(k)) {
       if (t.who !== pid || t.status !== 'done') continue;
       s.done++; n++; perTask[t.name] = (perTask[t.name] || 0) + 1;
-      const cat = t.cat || tplCat[t.tid]; if (cat) s.cat[cat] = (s.cat[cat] || 0) + 1;
-      for (const [topic, is] of Object.entries(TOPICS)) if (is(t.name, cat)) s.topic[topic] = (s.topic[topic] || 0) + 1;
+      const tpl = (t.tid && tplById.get(t.tid)) || tplByName.get(String(t.name).trim().toLowerCase()), cat = t.cat || tpl?.cat; if (cat) s.cat[cat] = (s.cat[cat] || 0) + 1;
+      for (const topic of taskTopics(tpl, t.name, cat)) s.topic[topic] = (s.topic[topic] || 0) + 1;
       if (t.src === 'daily') s.routine++;
       else if (t.kind !== 'auto') { s.extras++; ex++; }
       if (t.kind === 'special') { s.specials++; sp++; if (t.per === 'month') s.monthlySp++; }
@@ -1892,6 +1919,25 @@ const appendInbox = (c, add) => editInbox(c, ev => { const have = new Set(ev.map
 
 // Game master: apply housemates' new events. Returns true if anything was applied.
 let inboxDirty = false, wipeInbox = false;
+// 🔄 A new season: the leaderboard, history, streaks and badges start over. People (and their links), tasks, rewards
+// and settings stay. So do rewards not used yet, booked free days and no-lock days, and work that isn't finished.
+// Bought rewards stay in the list (they keep the shop's limits right), but only this season's count for badges.
+function startSeason(keepPts) {
+  const today = todayKey(), mv = weeklyMVPs(), st = rangeStats('0000', '9999'), n = S.season || 1;
+  const first = allDayKeys().find(k => dayTaskList(k).some(t => t.who && t.status === 'done'));
+  const top = activePeople().map(p => ({ pid: p.id, name: p.name, done: st[p.id]?.done || 0, pts: st[p.id]?.pts || 0,
+    badges: BADGES.filter(b => b.t(badgeStats(p.id, mv))).length })).sort((a, b) => b.done - a.done || b.pts - a.pts).slice(0, 3);
+  if (top.some(x => x.done)) S.seasons = [{ n, from: S.seasonFrom || first || today, to: today, top }, ...(S.seasons || [])].slice(0, 20);
+  if (S.goal) { S.goal.bonus = goalPts(S.goal); S.goal.from = today; }
+  for (const [k, day] of Object.entries(S.days)) {
+    if (k < today) { delete S.days[k]; continue; }
+    day.tasks = day.tasks.filter(t => t.status !== 'done'); delete day.ch;
+  }
+  S.specials = S.specials.filter(x => x.status !== 'done');
+  for (const p of S.people) { if (!keepPts) p.points = 0; p.peak = Math.max(0, p.points); delete p.swapCount; }
+  S.season = n + 1; S.seasonFrom = today; S.seasonAt = Date.now(); S.log = [];
+  log(null, `Season ${S.season} started${keepPts ? ' (everyone kept their points)' : ''}`, '🔄');
+}
 async function importInbox() {
   let inbox; try { inbox = await readInbox(cloudCfg()); } catch (e) { console.warn(e); return false; }
   const seen = new Set(S.processed);
@@ -2205,7 +2251,7 @@ function renderHeader() {
 // Things waiting for whoever holds this device (a dot on the Today tab).
 const attention = () => isAdmin() ? pendingReviews().length + openRequests().length : isPlayer() ? openRequests().filter(r => r.to === me()).length : 0;
 function render() {
-  renderHeader();
+  renderHeader(); updBar();
   const shut = watchLocked(); document.body.classList.toggle('watchlock', shut);
   if (shut) { if ($('#modal').classList.contains('open')) closeModal(); $('#view').innerHTML = watchPinCard(); return; }
   const dot = attention() > 0;
@@ -2260,7 +2306,7 @@ function popupNews() {
   if ($('#modal').classList.contains('open') || !activePeople().length || (remoteMode() && !viewer.loaded)) return;
   if (navigator.webdriver && !store.getItem('tidywish.poptest')) return;
   const who = isPlayer() ? [person(me())] : isAdmin() ? activePeople() : []; if (!who.length) return;
-  const key = LS_SEEN + (getMode() === 'test' ? '.test' : ''); let seen; try { seen = JSON.parse(store.getItem(key) || '{}') || {}; } catch { seen = {}; }
+  const key = LS_SEEN + (getMode() === 'test' ? '.test' : '') + (S.season > 1 ? '.s' + S.season : ''); let seen; try { seen = JSON.parse(store.getItem(key) || '{}') || {}; } catch { seen = {}; }
   const mv = weeklyMVPs(), news = []; let goal = null, dirty = false;
   for (const p of who) {
     const st = badgeStats(p.id, mv), have = BADGES.filter(b => b.t(st)).map(b => b.n).concat((p.badges || []).map(b => '★' + b.n));
@@ -2537,7 +2583,7 @@ function viewBoard() {
   if (!activePeople().length) return emptyPeople();
   const t = todayKey();
   const lw = addDays(weekStartKey(t), -7);
-  const [from, to, label] = ui.board === 'today' ? [t, t, 'today'] : ui.board === 'week' ? [weekStartKey(t), weekEndKey(t), 'this week'] : ui.board === 'last' ? [lw, addDays(lw, 6), 'last week'] : ['0000', '9999', 'all time'];
+  const [from, to, label] = ui.board === 'today' ? [t, t, 'today'] : ui.board === 'week' ? [weekStartKey(t), weekEndKey(t), 'this week'] : ui.board === 'last' ? [lw, addDays(lw, 6), 'last week'] : ['0000', '9999', S.season > 1 ? `season ${S.season}` : 'all time'];
   const stats = rangeStats(from, to);
   const ranked = activePeople().map(p => ({ p, s: stats[p.id] })).sort((a, b) => b.s.done - a.s.done || b.s.pts - a.s.pts);
   const medals = ['🥇', '🥈', '🥉'];
@@ -2557,13 +2603,18 @@ function viewBoard() {
   const badgeGrid = BADGES.map(b => {
     const on = b.t(bs);
     const name = b.n === 'Specialist' && bs.topTask && on ? `${b.n}: ${bs.topTask}` : b.n;
-    return `<div class="badge ${on ? '' : 'off'}"><span class="be">${b.e}</span><span><b>${esc(name)}</b><small>${esc(b.d)}</small></span></div>`;
+    // how far along, for a badge that counts up and isn't earned yet
+    const have = !on && b.need >= 3 ? Math.max(0, Math.min(b.need - 1, Math.floor(+b.v(bs) || 0))) : null;
+    const prog = have !== null ? `<small class="bprog">${have}/${b.need}</small><span class="bbar"><i style="width:${Math.round(have / b.need * 100)}%"></i></span>` : '';
+    return `<div class="badge ${on ? '' : 'off'}"><span class="be">${b.e}</span><span class="grow"><b>${esc(name)}</b><small>${esc(b.d)}</small>${prog}</span></div>`;
   }).join('') + (bp.badges || []).map(b => `<div class="badge"><span class="be">${esc(b.e)}</span><span><b>${esc(b.n)}</b><small>Special badge · ${esc(fmtShort(dkey(new Date(b.at))))}</small></span></div>`).join('');
   return `
   <div class="seg">${[['today', 'Today'], ['week', 'This week'], ['last', 'Last week'], ['all', 'All time']].map(([k, l]) => `<button class="${ui.board === k ? 'on' : ''}" data-act="board" data-v="${k}">${l}</button>`).join('')}</div>
   <section class="card"><h3>🏆 Leaderboard <small>${label}</small></h3>${rows}</section>
   ${goalCard()}
   ${mvps.length ? `<section class="card"><h3>👑 Hall of fame <small>weekly MVPs</small></h3>${mvps.slice(0, 8).map(m => `<div class="lrow"><span class="e">👑</span><span class="grow"><b>${m.pids.map(id => esc(person(id)?.name || '?')).join(' & ')}</b> <span class="muted small">· ${plural(m.done, 'task')}</span></span><span class="small muted">week of ${esc(fmtShort(m.week))}</span></div>`).join('')}</section>` : ''}
+  ${(S.seasons || []).length ? `<section class="card"><h3>📚 Past seasons</h3>${S.seasons.slice(0, 8).map(x => `<div class="lrow"><span class="e">🏆</span><span class="grow"><b>Season ${x.n}</b> <span class="muted small">· ${esc(fmtShort(x.from))} – ${esc(fmtShort(x.to))}</span>
+    <span class="small" style="display:block">${x.top.map((t, i) => `${['🥇', '🥈', '🥉'][i]} ${esc(person(t.pid)?.name || t.name)} <span class="muted">${plural(t.done, 'task')} · ${plural(t.badges, 'badge')}</span>`).join('<br>')}</span></span></div>`).join('')}</section>` : ''}
   <section class="card"><h3>🏅 Badges</h3>${personChips(bp.id, 'badgeP')}<div class="badges">${badgeGrid}</div></section>
   <section class="card"><h3>📜 Recent activity</h3><div class="logl">${S.log.slice(0, 30).map(l => `<div>${esc(l.icon)} ${l.pid ? `<b>${esc(person(l.pid)?.name || '?')}</b> ` : ''}${esc(l.text)} <span class="muted small">· ${ago(l.t)}</span></div>`).join('') || '<p class="muted small">Nothing yet.</p>'}</div></section>`;
 }
@@ -2580,7 +2631,7 @@ function viewSetup() {
     const [lo, hi] = ptsRange(t.mode);
     return `<span class="stepper"><button class="icon sm" data-act="tplPts" data-id="${t.id}" data-d="-1" ${t.pts <= lo ? 'disabled' : ''} aria-label="Fewer points">−</button><span class="pts">${t.pts}</span><button class="icon sm" data-act="tplPts" data-id="${t.id}" data-d="1" ${t.pts >= hi ? 'disabled' : ''} aria-label="More points">+</button></span>`;
   };
-  const tplRow = t => `<div class="lrow"><span class="grow small"><b>${esc(t.name)}</b>${t.each ? ' <span title="One each: everyone can do it once">👥</span>' : ''}${t.mode === 'weekdays' ? ` <small class="muted">📅 ${esc(daysText(t) || 'no days picked')}</small>` : ''}${dailyOwner(t) ? whoTag(person(t.owner)) : ''}</span>${stepper(t)}<button class="icon sm" data-act="editTpl" data-id="${t.id}" aria-label="Edit ${esc(t.name)}">✏️</button><button class="icon sm" data-act="delTpl" data-id="${t.id}" aria-label="Remove ${esc(t.name)}">🗑️</button></div>`;
+  const tplRow = t => `<div class="lrow"><span class="grow small"><b>${esc(t.name)}</b>${t.each ? ' <span title="One each: everyone can do it once">👥</span>' : ''}${t.badge ? ` <small class="muted" title="Counts toward this badge theme">🏅 ${esc(t.badge === 'none' ? 'no badge theme' : (TOPIC_LABELS[t.badge] || '').replace(/^\S+\s/, ''))}</small>` : ''}${t.mode === 'weekdays' ? ` <small class="muted">📅 ${esc(daysText(t) || 'no days picked')}</small>` : ''}${dailyOwner(t) ? whoTag(person(t.owner)) : ''}</span>${stepper(t)}<button class="icon sm" data-act="editTpl" data-id="${t.id}" aria-label="Edit ${esc(t.name)}">✏️</button><button class="icon sm" data-act="delTpl" data-id="${t.id}" aria-label="Remove ${esc(t.name)}">🗑️</button></div>`;
   const sp = `${SPECIAL_MIN}–${SPECIAL_MAX} pts`;
   const taskGroups = [
     ['draw', '🎱 In the lottery', `1–${MAX_NORMAL} pts · drawn at random, up to ${st.cap} pts per person a day`],
@@ -2662,6 +2713,9 @@ function viewSetup() {
       <div class="row gap wrap"><button class="btn" data-act="testReset">♻️ Start the test over</button><button class="btn danger" data-act="testExit">✕ Leave test mode</button></div>`
     : `<p class="small">Try everything without touching the real game: tick tasks as different housemates, review them, skip ahead a day to see the shop lock, buy things. Nothing in test mode is saved online, and leaving it brings the real game back.</p>
       <div class="row gap wrap"><button class="btn lav" data-act="testStart" data-v="copy">🧪 Test with a copy of the game</button><button class="btn" data-act="testStart" data-v="blank">🧪 Test with an empty game</button></div>`}
+    <div class="sub">🔄 New season</div>
+    <p class="small muted">Starts the leaderboard, history, streaks and badges over. Everyone stays, with the same links, tasks, rewards and settings.${S.season > 1 ? ` You're in season ${S.season}.` : ''}</p>
+    <button class="btn lav" data-act="newSeason">🔄 Start a new season</button>
     <div class="sub">💣 Danger zone</div>
     <p class="small muted">${test ? 'Wipes the test game only.' : `Deletes housemates, points, history, tasks and rewards${mode === 'cloud' ? ', here <b>and online</b>' : ''}, and starts fresh with the starter lists. Housemates' links stop working, so you'd send new ones.`}${keptText()}</p>
     <button class="btn danger" data-act="resetAll">💣 Delete everything & start over</button></details>
@@ -3021,10 +3075,12 @@ function tplModal(id, mode0) {
   const cats = [...new Set([...Object.keys(ROOMS), ...S.tasks.map(x => x.cat).filter(Boolean)])];
   const [lo, hi] = ptsRange(t.mode);
   openModal(`${sheetHead(t.id ? 'Edit task' : 'New task')}
-    <label class="f">Task</label><input id="tp-name" value="${esc(t.name)}" maxlength="60" placeholder="e.g. Clean the balcony">
+    <label class="f">Task</label><input id="tp-name" value="${esc(t.name)}" maxlength="60" placeholder="e.g. Clean the balcony" data-input="tpTopic">
     <label class="f">How does it come up?</label><select id="tp-mode" data-change="tpMode">${opts(MODES, t.mode)}</select>
     <div class="grid2"><div><label class="f">Points <span id="tp-range" class="muted small">(${lo}–${hi})</span></label><input id="tp-pts" type="number" min="${lo}" max="${hi}" value="${t.pts}"></div>
-    <div><label class="f">Room</label><input id="tp-cat" value="${esc(t.cat)}" list="cats" maxlength="24" placeholder="e.g. Kitchen"><datalist id="cats">${cats.map(c => `<option value="${esc(c)}">`).join('')}</datalist></div></div>
+    <div><label class="f">Room</label><input id="tp-cat" value="${esc(t.cat)}" list="cats" maxlength="24" placeholder="e.g. Kitchen" data-input="tpTopic"><datalist id="cats">${cats.map(c => `<option value="${esc(c)}">`).join('')}</datalist></div></div>
+    <label class="f">🏅 Counts toward <span class="muted small">(for badges · its room counts too)</span></label>
+    <select id="tp-badge"><option value="">${esc(autoTopicText(t.name, t.cat))}</option>${Object.entries(TOPIC_LABELS).map(([k, l]) => `<option value="${k}" ${t.badge === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}<option value="none" ${t.badge === 'none' ? 'selected' : ''}>🚫 No badge theme</option></select>
     <div id="tp-days-wrap" ${t.mode === 'weekdays' ? '' : 'hidden'}><label class="f">On which days?</label>
       <div class="chips wrap">${weekOrder().map(d => `<label class="chip daychip"><input type="checkbox" class="tp-day" value="${d}" ${(t.days || []).includes(d) ? 'checked' : ''}> ${WEEKDAYS[d]}</label>`).join('')}</div></div>
     <div id="tp-owner-wrap" ${routineMode(t.mode) ? '' : 'hidden'}><label class="f">Whose is it?</label>
@@ -3126,7 +3182,7 @@ const ADMIN = new Set(['goalEdit', 'goalSave', 'goalDel', 'goalUndo', 'goalDone'
   'toggleSpecial', 'claimSpecial', 'claimSpecialFor', 'specialMenu', 'despawnSpecial', 'spawnSpecial', 'spawnSpecialGo', 'spawnCustom',
   'refundItem', 'addPerson', 'quickAdd', 'addPeopleSave', 'removePerson', 'undoRemove', 'deletePerson', 'deletePersonGo', 'editPerson', 'savePerson', 'restorePerson',
   'adjustPerson', 'saveAdjust', 'badgePerson', 'saveBadge', 'delBadge', 'editTpl', 'saveTpl', 'delTpl', 'tplPts', 'newTask', 'editReward', 'saveReward', 'delReward', 'restockAll', 'saveRules', 'termsPreview', 'toggleNoLock', 'givePts', 'givePtsFor', 'gpWho', 'gpPts', 'givePtsGo',
-  'exportData', 'importData', 'rescueGet', 'rescueDel', 'resetAll', 'resetConfirm', 'restoreGo', 'setPin', 'clearPin', 'drawSpin', 'drawConfirm',
+  'exportData', 'importData', 'rescueGet', 'rescueDel', 'resetAll', 'resetConfirm', 'newSeason', 'seasonGo', 'seasonApprove', 'restoreGo', 'setPin', 'clearPin', 'drawSpin', 'drawConfirm',
   'letGo', 'swapPick', 'swapGo', 'undoExchange', 'drawCat', 'drawClear', 'undoTpl', 'spawnPer',
   'watchPinSet', 'watchPinOff', 'historyOpen', 'historyMore', 'historyLook', 'historyBack', 'historyGo', 'rvOk', 'rvReopen', 'rvAll', 'invite', 'copyInvite', 'shareInvite', 'saveInviteKey', 'clearInviteKey']);
 // Things a housemate does on their own phone (or in test mode, playing as them).
@@ -3562,6 +3618,7 @@ const A = {
     const was = t.owner || null; if (owner) t.owner = owner; else delete t.owner;
     if (mode !== 'challenge' && $('#tp-each')?.checked) t.each = true; else delete t.each;
     if (mode === 'weekdays') t.days = days; else delete t.days;
+    const bd = val('tp-badge'); if (bd === 'none' || TOPICS[bd]) t.badge = bd; else delete t.badge;
     refreshInstances(t); if (was !== owner) moveDailyOwner(t, was); ensureRecurring();
     let msg = isNew ? `“${name}” added ✓` : 'Saved ✓';
     if (isNew && mode === 'draw' && now !== 'no' && activePeople().length) { // straight onto the board
@@ -3660,6 +3717,25 @@ const A = {
     for (const p of keep) { if (zero) { Object.assign(p, { points: 0, peak: 0, badges: [], swaps: {} }); delete p.swapCount; } S.people.push(p); }
     if (pin) S.settings.watchPin = pin;
     ui.person = null; ui.date = todayKey(); if (getMode() === 'cloud') wipeInbox = true; closeModal(); ensureRecurring(); save(); toast(keep.length ? `Fresh start ✨ 👑 ${keep.map(p => p.name).join(' and ')} stayed` : 'Fresh start ✨'); },
+  newSeason: () => { const n = (S.season || 1) + 1, pend = pendingReviews().length; openModal(`${sheetHead(`🔄 Start season ${n}?`)}
+    <p>Everyone stays, with the same links, tasks, rewards and settings. ${getMode() === 'test' ? 'This only touches the <b>test game</b>.' : ''}</p>
+    <p class="small"><b>Starts over:</b> the history, the leaderboard, streaks, weekly MVPs and badges (special badges you gave out stay), and everyone's points, unless you tick the box.</p>
+    <p class="small"><b>Carries on:</b> rewards bought and not used yet, booked free days and no-lock days, the house goal's progress, and tasks and ⭐ specials that aren't done yet.</p>
+    <p class="small muted">The season's top 3 go into 📚 Past seasons on the Board. Best started in the morning, before anyone ticks anything off: what's already done today goes with the old season.</p>
+    <label class="row gap small" style="margin-bottom:12px"><input type="checkbox" id="ns-keep"> Keep everyone's points</label>
+    ${pend ? `<div class="note" style="margin-bottom:12px">⏳ <b>${plural(pend, 'tick')} waiting for your check.</b> Check ${pend === 1 ? 'it' : 'them'} first, so ${pend === 1 ? 'it counts' : 'they count'} for this season.
+      <div class="row gap wrap" style="margin-top:8px"><button class="btn sm sage" data-act="seasonApprove">✓ Approve all</button><button class="btn sm" data-act="tab" data-tab="today">👀 Check them first</button></div></div>` : ''}
+    ${getMode() === 'test' ? '' : '<button class="btn" data-act="exportData" style="width:100%;margin-bottom:10px">⬇️ Download a backup first</button>'}
+    <button class="btn big lav" data-act="seasonGo" style="width:100%" ${pend ? 'disabled' : ''}>🔄 Yes, start season ${n}</button>`); },
+  seasonApprove: () => { A.rvAll(); A.newSeason(); },
+  seasonGo: async (d, el) => {
+    const keepPts = !!$('#ns-keep')?.checked; el.disabled = true;
+    // apply what phones sent before the old season closes, so nothing they did gets lost
+    if (getMode() === 'cloud') try { await importInbox(); } catch (e) { console.warn(e); }
+    // ticks still waiting for a check would be lost (they're only paid once approved)
+    if (pendingReviews().length) { save(); A.newSeason(); return toast('⏳ New ticks just came in: check them first'); }
+    startSeason(keepPts); closeModal(); save(); toast(`Season ${S.season} has started 🔄 Good luck everyone!`);
+  },
   setPin: () => { const pin = val('pin').trim(); if (pin.length < 3) return toast('Use at least 3 digits'); store.setItem(LS_PIN, pin); session.setItem(SS_UNLOCK, '1'); render(); toast('PIN set. Tap 🔓 at the top to lock.'); },
   clearPin: () => { store.removeItem(LS_PIN); render(); toast('PIN removed'); },
   lock: () => { session.setItem(SS_UNLOCK, '0'); closeModal(); render(); toast('Locked 🔒'); },
@@ -3857,6 +3933,7 @@ const I = { // input handlers
   },
   rwTouch: el => { el.dataset.touched = '1'; I.rwEffort(); },
   gpName: el => { if (ui.give) ui.give.name = el.value; },
+  tpTopic: () => { const o = $('#tp-badge option[value=""]'); if (o) o.textContent = autoTopicText(val('tp-name'), val('tp-cat').trim()); },
   rwEffort: () => { const e = $('#rw-eff'); if (e) e.textContent = effortText(Math.max(1, int(val('rw-c'), 1))); },
 };
 
@@ -3890,6 +3967,37 @@ $('#importFile').addEventListener('change', async e => {
     openModal(`${sheetHead('Restore this backup?')}<p>${plural(data.people.length, 'player')}, ${plural(Object.keys(data.days).length, 'day')} of history. It replaces what's here now.</p><button class="btn big pink" data-act="restoreGo" style="width:100%">Restore</button>`);
   } catch (err) { toast('That file isn\'t a Tidy Wish backup'); }
 });
+
+/* ---------- ✨ updates ---------- */
+// Every few minutes (and when the app comes back to the screen) ask the website whether the page changed:
+// a quick HEAD request, and only when that says something changed, the page itself, to compare its code with this one.
+const pageUrl = () => location.href.split('#')[0];
+const scriptsOf = html => [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1].replace(/\r/g, ''));
+async function checkAppUpdate() {
+  if (appUpdate.ready || appUpdate.busy || !/^https?:$/.test(location.protocol)) return;
+  appUpdate.busy = true;
+  try {
+    const stamp = r => r.headers.get('etag') || r.headers.get('last-modified') || '';
+    if (appUpdate.tag) { const h = await fetch(pageUrl(), { method: 'HEAD', cache: 'no-store' }); if (!h.ok || stamp(h) === appUpdate.tag) return; }
+    const r = await fetch(pageUrl(), { cache: 'no-store' }); if (!r.ok) return;
+    // new if any of its scripts isn't on this page (scripts a browser extension adds to this page don't matter)
+    const theirs = scriptsOf(await r.text()), mine = new Set([...document.scripts].filter(x => !x.src).map(x => x.textContent.replace(/\r/g, '')));
+    if (theirs.some(x => !mine.has(x))) { appUpdate.ready = true; updBar(); } else appUpdate.tag = stamp(r);
+  } catch { /* offline: try again later */ } finally { appUpdate.busy = false; }
+}
+function updBar() {
+  const el = $('#updbar'); if (!el || !appUpdate.ready || el.classList.contains('show')) return;
+  el.innerHTML = '<span>✨ A new version of Tidy Wish is ready</span><button class="btn sm pink" data-act="appReload">↻ Refresh</button>';
+  el.classList.add('show');
+}
+A.appReload = async (d, el) => {
+  el.disabled = true; el.textContent = 'Refreshing…';
+  try { await fetch(pageUrl(), { cache: 'reload' }); } catch { /* offline: the reload will say so */ }
+  location.reload();
+};
+setTimeout(checkAppUpdate, 4000);
+setInterval(() => { if (!document.hidden) checkAppUpdate(); }, 5 * 60000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkAppUpdate(); });
 
 /* ---------- start ---------- */
 (() => {

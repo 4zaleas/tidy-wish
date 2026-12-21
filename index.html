@@ -439,7 +439,7 @@ function problemsList(list) {
 const DATA_BRANCH = 'tidywish-data', DATA_PATH = 'data.json', INBOX_PATH = 'inbox.json';
 // 🧪 Test mode: a sandbox copy of the game with a pretend date. Nothing in it is saved online.
 let testCfg = readJSON(LS_TESTCFG);
-const MAX_NORMAL = 5, SPECIAL_MIN = 6, SPECIAL_MAX = 8;
+const MAX_NORMAL = 5, SPECIAL_MIN = 1, SPECIAL_MAX = 8, SPECIAL_DEF = 6; // ⭐ specials are usually 6–8, small ones (a closet) can be less
 // Reward colours show how pricey a reward is: blue = small treat, red = bigger, violet = the big ones.
 const TIERS = {
   common: { label: 'Small treats', stars: '✦' },
@@ -479,13 +479,13 @@ const roomOrder = c => { const i = Object.keys(ROOMS).indexOf(c); return i < 0 ?
 const byRoom = list => Object.entries(groupBy(list, t => t.cat || 'Other')).sort((a, b) => roomOrder(a[0]) - roomOrder(b[0]) || a[0].localeCompare(b[0]));
 
 // Points = effort. Everyday tasks 1–5 (1 = a couple of minutes, 2 = about 10 min, 3 = 20–30 min,
-// 4 = long or gross, 5 = the hardest everyday jobs). ⭐ Specials (weekly/monthly big jobs) are 6–8.
+// 4 = long or gross, 5 = the hardest everyday jobs). ⭐ Specials (weekly/monthly jobs) are usually 6–8, small ones less.
 // 💪 Personal challenges are 0–2: they're for the habit, not the points.
 // [room, name, points, how it comes up (default: lottery)]
 const DEFAULT_TASKS = [
   ['Kitchen', 'Wash all the dishes', 5], ['Kitchen', 'Cook dinner', 3], ['Kitchen', 'Cook lunch', 3], ['Kitchen', 'Make breakfast', 2], ['Kitchen', 'Mop the kitchen floor', 3],
   ['Kitchen', 'Wipe the counters & stove', 2], ['Kitchen', 'Clean the microwave', 2], ['Kitchen', 'Throw out expired food (fridge & pantry)', 2],
-  ['Kitchen', 'Sweep the kitchen floor', 1], ['Kitchen', 'Put away the clean dishes', 1], ['Kitchen', 'Take out the trash & recycling', 1, 'daily'],
+  ['Kitchen', 'Sweep the kitchen floor', 1], ['Kitchen', 'Put away the clean dishes', 1], ['Kitchen', 'Take out the trash & recycling', 1, 'daily', true],
   ['Dining room', 'Mop the dining room floor', 2], ['Dining room', 'Vacuum the dining room', 1], ['Dining room', 'Wipe the dining table', 1], ['Dining room', 'Dust the dining room', 1],
   ['Living room', 'Mop the living room floor', 3], ['Living room', 'Tidy the living room', 2], ['Living room', 'Vacuum the living room', 2],
   ['Living room', 'Dust the living room', 2], ['Living room', 'Tidy up the cables (TV & sofa)', 2],
@@ -511,7 +511,8 @@ const DEFAULT_TASKS = [
   ['Kitchen', 'Deep clean the oven', 8, 'month'], ['Whole house', 'Clean all the windows of the house', 8, 'month'],
   ['Kitchen', 'Clean the extractor hood & filter', 7, 'month'], ['Bathroom', 'Deep clean the bathroom (tiles & grout)', 7, 'month'],
   ['Kitchen', 'Clean behind & under the appliances', 7, 'month'], ['Kitchen', 'Wipe all kitchen cabinets, inside & out', 6, 'month'],
-  ['Bedroom', 'Organise your closet', 6, 'month', true],
+  ['Bedroom', 'Organise a random closet', 3, 'month'], ['Bedroom', 'Organise Danny\'s closet', 2, 'month'],
+  ['Bedroom', 'Organise K\'s closet', 2, 'month'], ['Bedroom', 'Organise H\'s closet fully', 8, 'month'],
   ['Whole house', 'Wash the curtains & cushion covers', 6, 'month'],
   ['Kitchen', 'Defrost the freezer', 6, 'manual'], ['Bedroom', 'Wash the duvets & pillows', 6, 'manual'],
 ];
@@ -815,7 +816,7 @@ const mkReward = ([emoji, name, cost, stock, refill, expiry, kind = 'normal', mi
   ({ id: uid(), emoji, name, cost, stock, refill, expiry, kind, ...(mins ? { mins } : {}), ...(stock != null && !house ? { each: true } : {}), on: true, left: stock, period: null });
 function defaultState() {
   return {
-    v: 16, updatedAt: 0, settings: defaultSettings(), people: [],
+    v: 17, updatedAt: 0, settings: defaultSettings(), people: [],
     tasks: DEFAULT_TASKS.map(([cat, name, pts, mode = 'draw', each]) => ({ id: uid(), cat, name, pts, mode, ...(each ? { each: true } : {}) })),
     rewards: DEFAULT_REWARDS.map(mkReward),
     days: {}, specials: [], spawnLog: {}, drawPicks: [], requests: [], processed: [], items: [], log: [], goal: null, goalsDone: [],
@@ -849,7 +850,31 @@ function migrate(d) {
   if (v < 14) upgradeToV14(s);
   if (v < 15) upgradeToV15(s);
   if (v < 16) upgradeToV16(s);
+  if (v < 17) upgradeToV17(s);
   return s;
+}
+// v17: taking out the trash is 👥 one each (everyone can grab it), and “Organise your closet” is four ⭐ specials:
+// a random closet 3, Danny's 2, K's 2 and H's, fully, 8. What's already done stays as it is.
+function upgradeToV17(s) {
+  const named = n => t => String(t.name).trim().toLowerCase() === n, today = todayKey();
+  const tr = s.tasks.find(named('take out the trash & recycling'));
+  if (tr && tr.mode === 'daily' && tr.each === undefined && !tr.owner) {
+    tr.each = true;
+    // today's copy may be taken already: put an open one back for the others (the same id on every device)
+    const day = s.days[today], mine = day ? day.tasks.filter(x => x.tid === tr.id) : [];
+    if (mine.length && !mine.some(x => !x.who && x.status === 'todo') && s.people.some(p => p.active !== false && !mine.some(x => x.who === p.id)))
+      day.tasks.push({ id: `v17${tr.id}${today.replace(/-/g, '')}`, tid: tr.id, name: tr.name, cat: tr.cat, pts: tr.pts, status: 'todo', who: null, kind: 'open', src: 'daily' });
+  }
+  const i = s.tasks.findIndex(named('organise your closet'));
+  if (i >= 0) {
+    const old = s.tasks[i], cat = old.cat || 'Bedroom', mode = old.mode === 'week' ? 'week' : 'month';
+    const add = [['v17closet1', 'Organise a random closet', 3], ['v17closet2', 'Organise Danny\'s closet', 2], ['v17closet3', 'Organise K\'s closet', 2], ['v17closet4', 'Organise H\'s closet fully', 8]]
+      .filter(([, n]) => !s.tasks.some(named(n.toLowerCase()))).map(([id, name, pts]) => ({ id, cat, name, pts, mode }));
+    s.tasks.splice(i, 1, ...add);
+    // the open one this month goes (the new ones come up instead); one someone grabbed or finished stays
+    s.specials = s.specials.filter(x => !((x.tid === old.id || named('organise your closet')(x)) && !x.who && x.status === 'todo'));
+  }
+  s.v = 17;
 }
 // Version 1 was a gacha. Bring in the priced shop,
 // keeping housemates, points, history and anything the house added itself.
@@ -1342,20 +1367,26 @@ const perfectDay = (pid, k) => { const di = dayInfo(pid, k); return !!di && !di.
 // assigned tasks. Tasks waiting for review count as done. Days with no assigned tasks (or a free day) never close it.
 function gateInfo(pid, k = todayKey()) {
   if (person(pid)?.noLock) return { ok: true, never: true }; // 🔓 set for this housemate in ⚙️ Setup
-  const n = Math.max(0, int(S.settings.lockDays, 1));
+  const n = Math.max(0, int(S.settings.lockDays, 1)); let opened = null;
   for (let i = 1; i <= n; i++) {
     const d = addDays(k, -i), di = dayInfo(pid, d);
-    if (di && !di.good) return { ok: false, k: d, di, opens: addDays(d, n + 1) };
+    if (!di || di.good) continue;
+    if (S.days[d]?.opened?.[pid]) { opened ||= d; continue; } // 🔓 the game master opened it (the day still isn't a good day)
+    return { ok: false, k: d, di, opens: addDays(d, n + 1) };
   }
-  return { ok: true };
+  return opened ? { ok: true, opened } : { ok: true };
 }
 function gateText(p, g, k = todayKey()) {
   const st = S.settings;
   if (g.never) return `✓ Shop open · it never closes for ${youOr(p)} 🔓`;
+  if (g.opened) return `✓ Shop open · the game master opened it${isPlayer() && p.id === me() ? ' for you' : ''} 🔓`;
   if (g.ok) return st.lockDays > 0 ? `✓ Shop open · it closes for ${plural(st.lockDays, 'day')} after a day under ${st.goodPct}% of assigned tasks` : '✓ Shop open';
   const when = g.k === addDays(k, -1) ? 'Yesterday' : 'On ' + fmtShort(g.k), opens = g.opens === addDays(k, 1) ? 'tomorrow' : fmtShort(g.opens);
   return `🔒 Shop closed today. ${when} ${p.name} did ${g.di.done}/${g.di.total} assigned tasks (${Math.round(g.di.pct)}%), under ${st.goodPct}%. It opens again ${opens} ✨`;
 }
+// The game master's button to open a closed shop (or close it again).
+const shopLockBtn = (p, g = gateInfo(p.id)) => !isAdmin() || g.never || (g.ok && !g.opened) ? ''
+  : `<button class="btn sm ${g.ok ? '' : 'sage'}" data-act="${g.ok ? 'shopClose' : 'shopOpen'}" data-id="${p.id}" style="margin-top:8px">${g.ok ? '🔒 Close it again' : `🔓 Open ${esc(p.name)}'s shop`}</button>`;
 function rangeStats(from, to) {
   const out = {}; for (const p of S.people) out[p.id] = { done: 0, pts: 0, good: 0, active: 0 };
   for (const k of allDayKeys()) {
@@ -2511,7 +2542,7 @@ function specialsSection(k) {
   return `<section class="card specials"><div class="row between gap"><h3 style="margin:0">⭐ Special tasks <small>big weekly & monthly jobs · anyone can grab</small></h3>${admin ? '<button class="btn sm lav" data-act="spawnSpecial">＋ Add</button>' : ''}</div>
     ${groups || `<p class="muted small">${taken.length ? 'All grabbed! 🎉' : 'No special tasks right now.'}${admin && !taken.length ? ' Tap ＋ Add to put one up.' : ''}</p>`}
     ${taken.length ? `<p class="small" style="margin:10px 0 0">🙋 Grabbed: ${taken.map(s => `${esc(s.name)} <span class="muted">(${esc(person(s.who).emoji)} ${esc(person(s.who).name)}${s.status === 'done' ? (s.review === 'pending' ? ' ⏳' : ' ✓') : ''})</span>`).join(' · ')}</p>` : ''}
-    <p class="small muted" style="margin:8px 0 0">Worth ${SPECIAL_MIN}–${SPECIAL_MAX} pts, on top of the daily ${S.settings.cap}. Grab one and it goes on your own list. Weekly ones come back every ${day}, monthly ones on the 1st. Unfinished ones vanish when their week or month ends.</p></section>`;
+    <p class="small muted" style="margin:8px 0 0">Worth up to ${SPECIAL_MAX} pts, on top of the daily ${S.settings.cap}. Grab one and it goes on your own list. Weekly ones come back every ${day}, monthly ones on the 1st. Unfinished ones vanish when their week or month ends.</p></section>`;
 }
 // Tasks housemates ticked on their phones, waiting for the game master to check.
 function pendingReviews() {
@@ -2571,7 +2602,7 @@ function viewShop() {
   }).join('');
   return `${personChips(p.id, 'selPerson', true)}
   <section class="card wallet"><div class="row gap">${avatar(p)}<div class="grow"><b>${esc(p.name)}</b><div class="small muted">Points to spend</div></div><div class="bal">${p.points}<small>pts</small></div></div>
-    <div class="gate ${g.ok ? 'ok' : ''}">${esc(gateText(p, g))}</div></section>
+    <div class="gate ${g.ok ? 'ok' : ''}">${esc(gateText(p, g))}</div>${shopLockBtn(p, g)}</section>
   ${ready.length || past.length ? `<section class="card"><h3>🎒 Ready to use <small>${ready.length}</small></h3>
     ${ready.length ? `<div class="items">${ready.map(itemCard).join('')}</div>` : '<p class="muted small">Nothing waiting to be used.</p>'}
     ${past.length ? `<details style="margin-top:10px"><summary class="small">History</summary>${past.map(i => `<div class="lrow"><span class="e">${esc(i.emoji)}</span><span class="grow small">${esc(i.name)} <span class="muted">· ${statusLabel(i)}</span></span></div>`).join('')}</details>` : ''}</section>` : ''}
@@ -2673,7 +2704,7 @@ function viewSetup() {
     ${removed.length ? `<details style="margin-top:10px"><summary class="small">Removed housemates (${removed.length})</summary><p class="small muted" style="margin:4px 0">Their points, rewards and history are kept. Bring them back anytime, or 🗑️ to delete forever.</p>${removedRows}</details>` : ''}
   </section>
   <details class="card setsec" ${open('tasks')} data-sec="tasks"><summary>🧽 Tasks & points <small class="muted">(${S.tasks.length})</small></summary>
-    <p class="small muted">Tap − / + to change points, ✏️ to rename or move a task, 🗑️ to remove it. Everyday tasks are 1–${MAX_NORMAL} pts (1 = a couple of minutes, 3 = 20–30 min, 5 = the hardest); ⭐ specials are ${SPECIAL_MIN}–${SPECIAL_MAX}.</p>
+    <p class="small muted">Tap − / + to change points, ✏️ to rename or move a task, 🗑️ to remove it. Everyday tasks are 1–${MAX_NORMAL} pts (1 = a couple of minutes, 3 = 20–30 min, 5 = the hardest); ⭐ specials are usually ${SPECIAL_DEF}–${SPECIAL_MAX} (small ones less).</p>
     <button class="btn sky" data-act="editTpl" data-id="">＋ New task</button>
     ${taskGroups}</details>
   <details class="card setsec" ${open('rewards')} data-sec="rewards"><summary>🎁 Rewards & prices <small class="muted">(${S.rewards.length})</small></summary>
@@ -2976,7 +3007,7 @@ function spawnModal() {
     <p class="small muted">Anyone can grab it. If nobody does, it disappears after ${esc(fmtShort(to))}.</p>
     ${specialTasks().sort((a, b) => b.pts - a.pts).map(t => `<div class="lrow"><span class="grow small"><b>${esc(t.name)}</b>${have.has(t.name) ? ' <span class="muted">· already up</span>' : ''}</span><span class="pts">${t.pts}</span><button class="btn sm lav" data-act="spawnSpecialGo" data-id="${t.id}">Add</button></div>`).join('') || '<p class="muted small">No special tasks in your list yet.</p>'}
     <div class="sub">Or a one-off</div>
-    <div class="row gap"><input id="sp-name" class="grow" maxlength="60" placeholder="e.g. Clean the balcony"><input id="sp-pts" type="number" min="${SPECIAL_MIN}" max="${SPECIAL_MAX}" value="${SPECIAL_MIN}" style="width:72px" aria-label="Points"></div>
+    <div class="row gap"><input id="sp-name" class="grow" maxlength="60" placeholder="e.g. Clean the balcony"><input id="sp-pts" type="number" min="${SPECIAL_MIN}" max="${SPECIAL_MAX}" value="${SPECIAL_DEF}" style="width:72px" aria-label="Points"></div>
     <button class="btn big pink" data-act="spawnCustom" style="width:100%;margin-top:10px">Put up one-off special</button>`, '', true);
 }
 
@@ -3071,12 +3102,12 @@ function badgeModal(id) {
 }
 const opts = (obj, cur) => Object.entries(obj).map(([k, l]) => `<option value="${k}" ${k === cur ? 'selected' : ''}>${esc(l)}</option>`).join('');
 function tplModal(id, mode0) {
-  const t = S.tasks.find(x => x.id === id) || { id: '', name: '', pts: isSpecialMode(mode0) ? SPECIAL_MIN : 2, cat: '', mode: MODES[mode0] ? mode0 : 'draw' };
+  const t = S.tasks.find(x => x.id === id) || { id: '', name: '', pts: isSpecialMode(mode0) ? SPECIAL_DEF : 2, cat: '', mode: MODES[mode0] ? mode0 : 'draw' };
   const cats = [...new Set([...Object.keys(ROOMS), ...S.tasks.map(x => x.cat).filter(Boolean)])];
   const [lo, hi] = ptsRange(t.mode);
   openModal(`${sheetHead(t.id ? 'Edit task' : 'New task')}
     <label class="f">Task</label><input id="tp-name" value="${esc(t.name)}" maxlength="60" placeholder="e.g. Clean the balcony" data-input="tpTopic">
-    <label class="f">How does it come up?</label><select id="tp-mode" data-change="tpMode">${opts(MODES, t.mode)}</select>
+    <label class="f">How does it come up?</label><select id="tp-mode" data-change="tpMode" data-was="${t.mode}">${opts(MODES, t.mode)}</select>
     <div class="grid2"><div><label class="f">Points <span id="tp-range" class="muted small">(${lo}–${hi})</span></label><input id="tp-pts" type="number" min="${lo}" max="${hi}" value="${t.pts}"></div>
     <div><label class="f">Room</label><input id="tp-cat" value="${esc(t.cat)}" list="cats" maxlength="24" placeholder="e.g. Kitchen" data-input="tpTopic"><datalist id="cats">${cats.map(c => `<option value="${esc(c)}">`).join('')}</datalist></div></div>
     <label class="f">🏅 Counts toward <span class="muted small">(for badges · its room counts too)</span></label>
@@ -3088,7 +3119,7 @@ function tplModal(id, mode0) {
     <div id="tp-each-wrap" ${t.mode === 'challenge' ? 'hidden' : ''}><label class="row gap" style="margin-top:10px;align-items:flex-start"><input type="checkbox" id="tp-each" ${t.each ? 'checked' : ''}> <span class="small"><b>👥 One each:</b> everyone can do it once, and someone grabbing it doesn't take it away from the others. Once a day, or once a week or month for ⭐ specials. Good for things like “Organise your closet”.</span></label></div>
     ${t.id ? '' : `<div id="tp-today-wrap" ${t.mode === 'draw' ? '' : 'hidden'}><label class="f">Put it on ${ui.date === todayKey() ? 'today\'s' : esc(fmtShort(ui.date)) + '\'s'} board too?</label>
       <select id="tp-today"><option value="no">No, just add it to the list</option><option value="open">🫧 Yes, up for grabs</option>${activePeople().map(p => `<option value="${p.id}">${esc(p.emoji)} Yes, for ${esc(p.name)}</option>`).join('')}</select></div>`}
-    <p class="small muted">Points: 1 = a couple of minutes · 2 = about 10 min · 3 = 20–30 min · 4 = long or gross · 5 = the hardest everyday jobs · ⭐ ${SPECIAL_MIN}–${SPECIAL_MAX} = big weekly or monthly jobs.</p>
+    <p class="small muted">Points: 1 = a couple of minutes · 2 = about 10 min · 3 = 20–30 min · 4 = long or gross · 5 = the hardest everyday jobs · ⭐ ${SPECIAL_DEF}–${SPECIAL_MAX} = big weekly or monthly jobs (small ones can be less).</p>
     <div class="row gap wrap" style="margin-top:12px"><button class="btn big pink" data-act="saveTpl" data-id="${t.id}">Save</button>${t.id ? `<button class="btn danger" data-act="delTpl" data-id="${t.id}">Delete</button>` : ''}</div>`);
 }
 // Free time can be spent on anything, so it costs a bit more than a specific activity (an hour of gaming is 40).
@@ -3181,7 +3212,7 @@ function afterDone(t, k) {
 const ADMIN = new Set(['goalEdit', 'goalSave', 'goalDel', 'goalUndo', 'goalDone', 'saveDayTask', 'saveSpecialEdit', 'openDraw', 'openAssign', 'openAssignFor', 'asTo', 'asKind', 'asAdd', 'asDel', 'assignGo', 'toggleTask', 'claimTask', 'claimFor', 'taskMenu', 'moveTask', 'excuseTask', 'delTask', 'dayTaskPts', 'personDayMenu', 'toggleFree',
   'toggleSpecial', 'claimSpecial', 'claimSpecialFor', 'specialMenu', 'despawnSpecial', 'spawnSpecial', 'spawnSpecialGo', 'spawnCustom',
   'refundItem', 'addPerson', 'quickAdd', 'addPeopleSave', 'removePerson', 'undoRemove', 'deletePerson', 'deletePersonGo', 'editPerson', 'savePerson', 'restorePerson',
-  'adjustPerson', 'saveAdjust', 'badgePerson', 'saveBadge', 'delBadge', 'editTpl', 'saveTpl', 'delTpl', 'tplPts', 'newTask', 'editReward', 'saveReward', 'delReward', 'restockAll', 'saveRules', 'termsPreview', 'toggleNoLock', 'givePts', 'givePtsFor', 'gpWho', 'gpPts', 'givePtsGo',
+  'adjustPerson', 'saveAdjust', 'badgePerson', 'saveBadge', 'delBadge', 'editTpl', 'saveTpl', 'delTpl', 'tplPts', 'newTask', 'editReward', 'saveReward', 'delReward', 'restockAll', 'saveRules', 'termsPreview', 'toggleNoLock', 'shopOpen', 'shopClose', 'givePts', 'givePtsFor', 'gpWho', 'gpPts', 'givePtsGo',
   'exportData', 'importData', 'rescueGet', 'rescueDel', 'resetAll', 'resetConfirm', 'newSeason', 'seasonGo', 'seasonApprove', 'restoreGo', 'setPin', 'clearPin', 'drawSpin', 'drawConfirm',
   'letGo', 'swapPick', 'swapGo', 'undoExchange', 'drawCat', 'drawClear', 'undoTpl', 'spawnPer',
   'watchPinSet', 'watchPinOff', 'historyOpen', 'historyMore', 'historyLook', 'historyBack', 'historyGo', 'rvOk', 'rvReopen', 'rvAll', 'invite', 'copyInvite', 'shareInvite', 'saveInviteKey', 'clearInviteKey']);
@@ -3476,7 +3507,18 @@ const A = {
       <div class="row gap wrap"><button class="btn sage" data-act="givePtsFor" data-id="${p.id}">✨ Give ${esc(p.name)} points</button><button class="btn sky" data-act="openAssignFor" data-id="${p.id}">✋ Assign tasks to ${esc(p.name)}</button>
       <button class="btn ${free ? '' : 'sage'}" data-act="toggleFree" data-id="${p.id}">${free ? 'Cancel free day' : '🌴 Make it a free day'}</button></div>
       <p class="small muted">A free day counts as a good day. Their unfinished assigned tasks go to “up for grabs”.</p>
+      ${(() => { const g = gateInfo(p.id); return g.ok && !g.opened ? '' : `<p class="small" style="margin:10px 0 0">${esc(gateText(p, g))}</p>${shopLockBtn(p, g)}`; })()}
       <div class="row gap wrap" style="margin-top:14px;padding-top:12px;border-top:1px dashed var(--line)"><button class="btn" data-act="editPerson" data-id="${p.id}">✏️ Edit name, icon, colour</button><button class="btn danger" data-act="removePerson" data-id="${p.id}">👋 Remove ${esc(p.name)}</button></div>`);
+  },
+  shopOpen: d => {
+    const p = person(d.id), t = todayKey(), n = Math.max(0, int(S.settings.lockDays, 1)); if (!p) return;
+    for (let i = 1; i <= n; i++) { const k = addDays(t, -i), di = dayInfo(p.id, k); if (di && !di.good) (getDay(k).opened ||= {})[p.id] = true; }
+    log(null, `the game master opened ${p.name}'s shop`, '🔓'); closeModal(); save(); toast(`🔓 ${p.name}'s shop is open`);
+  },
+  shopClose: d => {
+    const p = person(d.id); if (!p) return;
+    for (const day of Object.values(S.days)) if (day.opened?.[p.id]) { delete day.opened[p.id]; if (!Object.keys(day.opened).length) delete day.opened; }
+    log(null, `the game master closed ${p.name}'s shop again`, '🔒'); closeModal(); save(); toast(`🔒 ${p.name}'s shop is closed again`);
   },
   toggleNoLock: () => {
     const day = getDay(ui.date); day.noLock = !day.noLock; if (!day.noLock) delete day.noLock;
@@ -3550,7 +3592,7 @@ const A = {
   },
   spawnCustom: () => {
     const name = val('sp-name').trim(); if (!name) return toast('Name the task first');
-    S.specials.push(mkSpecial(name, clamp(int(val('sp-pts'), SPECIAL_MIN), SPECIAL_MIN, SPECIAL_MAX), ui.spawnPer || 'week', ui.date));
+    S.specials.push(mkSpecial(name, clamp(int(val('sp-pts'), SPECIAL_DEF), SPECIAL_MIN, SPECIAL_MAX), ui.spawnPer || 'week', ui.date));
     closeModal(); save(); toast('⭐ Special task is up for grabs');
   },
 
@@ -3908,7 +3950,8 @@ const C = { // change handlers
   asSel: el => { ui.assign.sel[el.dataset.id] = el.checked; $('#assum').innerHTML = assignSummary(); },
   tpMode: el => {
     const [lo, hi] = ptsRange(el.value), pts = $('#tp-pts');
-    pts.min = lo; pts.max = hi; pts.value = clamp(int(pts.value, lo), lo, hi); $('#tp-range').textContent = `(${lo}–${hi})`;
+    pts.min = lo; pts.max = hi; pts.value = isSpecialMode(el.value) && !isSpecialMode(el.dataset.was || 'draw') ? SPECIAL_DEF : clamp(int(pts.value, lo), lo, hi); $('#tp-range').textContent = `(${lo}–${hi})`;
+    el.dataset.was = el.value;
     const w = $('#tp-today-wrap'); if (w) w.hidden = el.value !== 'draw';
     $('#tp-owner-wrap').hidden = !routineMode(el.value);
     $('#tp-days-wrap').hidden = el.value !== 'weekdays';

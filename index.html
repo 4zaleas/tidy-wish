@@ -2961,7 +2961,11 @@ function taskMenu(k, id) {
   const canExchange = owner && t.status === 'todo' && !daily && t.src !== 'list';
   openModal(`${sheetHead(esc(t.name))}
     <p class="small muted" style="margin-top:0">${kl} · ${owner ? esc(owner.name) : 'nobody yet'} · ${esc(fmtShort(k))}${t.review === 'pending' ? ' · ⏳ waiting for your check' : ''}</p>
-    ${canExchange ? exchangeBlock(t, k, owner) : ''}
+    <div class="note"><b>👤 Change who does it</b>
+      <p class="small" style="margin:4px 0 8px">Tap a name to give it to them: you're the game master, so no swap or wait is needed.${t.status === 'done' ? ' It gets un-ticked.' : ''} ${daily ? `It goes on their list for ${esc(fmtShort(k))}. To give it to someone every day, edit it in ⚙️ Setup → Tasks.` : `If it doesn't fit under their ${cap}-pt limit it becomes an extra for them.`}</p>
+      <div class="chips wrap">${activePeople().map(p => `<button class="chip ${t.who === p.id ? 'on' : ''}" style="--pc:${esc(p.color)}" data-act="moveTask" data-k="${k}" data-id="${t.id}" data-to="${p.id}">${esc(p.emoji)} ${esc(p.name)}${daily ? '' : ` <small>${autoLoad(k, p.id, t.id)}/${cap}</small>`}</button>`).join('')}
+        <button class="chip ${!t.who ? 'on' : ''}" data-act="moveTask" data-k="${k}" data-id="${t.id}" data-to="">${daily ? '🔁 Nobody (back in Every day)' : '🫧 Up for grabs'}</button></div></div>
+    ${canExchange ? `<div style="margin-top:10px">${exchangeBlock(t, k, owner)}</div>` : ''}
     <details style="margin-top:10px"><summary class="small">✏️ Edit the name or room (just this one)</summary>
       <label class="f">Task</label><input id="dt-name" value="${esc(t.name)}" maxlength="60">
       <label class="f">Room</label><input id="dt-cat" value="${esc(t.cat || '')}" maxlength="24" placeholder="e.g. Kitchen">
@@ -2969,10 +2973,6 @@ function taskMenu(k, id) {
       <p class="small muted" style="margin:6px 0 0">This changes only this copy on ${esc(fmtShort(k))}. To change it for good, edit it in ⚙️ Setup → Tasks.</p></details>
     <label class="f">Points for this task today</label>
     <div class="row gap"><span class="stepper"><button class="icon" data-act="dayTaskPts" data-k="${k}" data-id="${t.id}" data-d="-1" ${t.pts <= 1 ? 'disabled' : ''} aria-label="Fewer points">−</button><span class="pts" style="font-size:1.1rem">${t.pts}</span><button class="icon" data-act="dayTaskPts" data-k="${k}" data-id="${t.id}" data-d="1" ${t.pts >= MAX_NORMAL && t.kind !== 'special' ? 'disabled' : ''} aria-label="More points">+</button></span><span class="small muted">To change it for good, use ⚙️ Setup → Tasks.</span></div>
-    <details style="margin-top:14px" ${canExchange ? '' : 'open'}><summary class="small">👤 Change who does it${daily ? '' : ' (game master, no swap rules)'}</summary>
-      <div class="chips wrap" style="margin-top:8px">${activePeople().map(p => `<button class="chip ${t.who === p.id ? 'on' : ''}" style="--pc:${esc(p.color)}" data-act="moveTask" data-k="${k}" data-id="${t.id}" data-to="${p.id}">${esc(p.emoji)} ${esc(p.name)}${daily ? '' : ` <small>${autoLoad(k, p.id, t.id)}/${cap}</small>`}</button>`).join('')}
-        <button class="chip ${!t.who ? 'on' : ''}" data-act="moveTask" data-k="${k}" data-id="${t.id}" data-to="">${daily ? '🔁 Nobody (back in Every day)' : '🫧 Up for grabs'}</button></div>
-      <p class="small muted">${daily ? `It goes on their list for ${esc(fmtShort(k))}. To give it to someone every day, edit it in ⚙️ Setup → Tasks.` : `If it doesn't fit under someone's ${cap}-pt limit it becomes an extra for them.`}</p></details>
     <div class="row gap wrap" style="margin-top:12px">
       ${t.who && !daily ? `<button class="btn" data-act="excuseTask" data-k="${k}" data-id="${t.id}">${t.status === 'excused' ? '↩ Un-excuse' : '🙅 Excuse (doesn\'t count)'}</button>` : ''}
       <button class="btn danger" data-act="delTask" data-k="${k}" data-id="${t.id}">Delete</button></div>`);
@@ -3242,7 +3242,7 @@ function afterDone(t, k) {
 }
 
 /* ---------- actions ---------- */
-const ADMIN = new Set(['goalEdit', 'goalSave', 'goalDel', 'goalUndo', 'goalDone', 'saveDayTask', 'saveSpecialEdit', 'openDraw', 'openAssign', 'openAssignFor', 'asTo', 'asKind', 'asAdd', 'asDel', 'assignGo', 'toggleTask', 'claimTask', 'claimFor', 'taskMenu', 'moveTask', 'excuseTask', 'delTask', 'dayTaskPts', 'personDayMenu', 'toggleFree',
+const ADMIN = new Set(['goalEdit', 'goalSave', 'goalDel', 'goalUndo', 'goalDone', 'saveDayTask', 'saveSpecialEdit', 'openDraw', 'openAssign', 'openAssignFor', 'asTo', 'asKind', 'asAdd', 'asDel', 'assignGo', 'toggleTask', 'claimTask', 'claimFor', 'taskMenu', 'moveTask', 'undoMove', 'excuseTask', 'delTask', 'dayTaskPts', 'personDayMenu', 'toggleFree',
   'toggleSpecial', 'claimSpecial', 'claimSpecialFor', 'specialMenu', 'despawnSpecial', 'spawnSpecial', 'spawnSpecialGo', 'spawnCustom',
   'refundItem', 'addPerson', 'quickAdd', 'addPeopleSave', 'removePerson', 'undoRemove', 'deletePerson', 'deletePersonGo', 'editPerson', 'savePerson', 'restorePerson',
   'adjustPerson', 'saveAdjust', 'badgePerson', 'saveBadge', 'delBadge', 'editTpl', 'saveTpl', 'delTpl', 'tplPts', 'newTask', 'editReward', 'saveReward', 'delReward', 'restockAll', 'saveRules', 'termsPreview', 'toggleNoLock', 'shopOpen', 'shopClose', 'letGoReset', 'givePts', 'givePtsFor', 'gpWho', 'gpPts', 'givePtsGo',
@@ -3494,15 +3494,18 @@ const A = {
   },
   moveTask: d => {
     const t = findTask(d.k, d.id); if (!t) return;
+    if ((d.to || null) === (t.who || null)) return closeModal(); // it's already theirs
+    const to = d.to ? person(d.to) : null, from = t.who ? person(t.who) : null;
     if (isEach(t) && d.to && d.to !== t.who && hasMine(d.k, t, d.to)) return toast(`${person(d.to).name} already has this one`);
     if (isEach(t) && !t.who && d.to) { // 👥 the open one stays: they get their own copy
       const fits = autoLoad(d.k, d.to) + t.pts <= S.settings.cap;
-      takeEach(d.k, t, d.to, uid(), t.src === 'daily' || !fits ? 'extra' : 'auto'); closeModal(); save(); return;
+      takeEach(d.k, t, d.to, uid(), t.src === 'daily' || !fits ? 'extra' : 'auto'); log(to.id, `got their own “${t.name}” from the game master`, '👤'); closeModal(); save(); return;
     }
     if (isEach(t) && t.who && !d.to && openEach(d.k, t)) {
       if (t.status === 'done') setDone(t, false);
       S.days[d.k].tasks = S.days[d.k].tasks.filter(x => x !== t); closeModal(); save(); return;
     }
+    const before = { who: t.who, kind: t.kind, src: t.src }, undoable = t.status === 'todo'; let over = false;
     if (t.status === 'done') setDone(t, false);
     if (t.status === 'excused') t.status = 'todo';
     if (t.src === 'list') delete t.src; // the game master moved it: now it's a normal task
@@ -3512,11 +3515,21 @@ const A = {
       t.who = d.to;
       if (t.kind !== 'special') {
         const fits = autoLoad(d.k, d.to, t.id) + t.pts <= S.settings.cap;
-        t.kind = fits ? 'auto' : 'extra';
-        if (!fits) toast(`Over ${person(d.to).name}'s limit, so it's an extra`);
+        t.kind = fits ? 'auto' : 'extra'; over = !fits;
       }
     }
+    const text = to ? `got “${t.name}” from the game master${from ? ` (it was ${from.name}'s)` : ''}` : `“${t.name}” went ${t.src === 'daily' ? 'back to 🔁 Every day' : 'to Up for grabs'} (the game master moved it)`;
+    log(to ? to.id : from?.id || null, text, '👤');
+    ui.lastMove = undoable ? { k: d.k, id: t.id, ...before, text } : null;
     closeModal(); save();
+    toast(to ? `“${t.name}” is ${to.name}'s now${over ? ` (over their ${S.settings.cap}-pt limit, so it's an extra)` : ''}` : `“${t.name}” is ${t.src === 'daily' ? 'back in 🔁 Every day' : 'up for grabs'}`,
+      undoable ? { label: 'Undo', act: 'undoMove' } : undefined);
+  },
+  undoMove: () => {
+    const u = ui.lastMove, t = u && findTask(u.k, u.id); if (!t || t.status !== 'todo') return;
+    t.who = u.who || null; t.kind = u.kind; if (u.src) t.src = u.src; else delete t.src;
+    const i = S.log.findIndex(l => l.text === u.text); if (i > -1) S.log.splice(i, 1);
+    ui.lastMove = null; save(); toast('Undone');
   },
   excuseTask: d => {
     const t = findTask(d.k, d.id); if (!t) return;

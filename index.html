@@ -7,6 +7,10 @@
 <meta name="theme-color" content="#fdf7f4">
 <title>Tidy Wish ✦</title>
 <script>/* dark or light before the first paint */try{var tw=localStorage.getItem('tidywish.theme.v1');document.documentElement.dataset.theme=tw==='dark'||(tw!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches)?'dark':'light'}catch(e){}</script>
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<meta name="apple-mobile-web-app-title" content="Tidy Wish">
+<meta name="application-name" content="Tidy Wish">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>✨</text></svg>">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -362,7 +366,7 @@ function ago(ms) { const s = (Date.now() - ms) / 1000; if (s < 60) return 'just 
 
 /* ---------- constants & starter content ---------- */
 const LS_KEY = 'tidywish.state.v1', LS_VIEW = 'tidywish.viewcache.v1', LS_CLOUD = 'tidywish.cloud.v1', LS_PIN = 'tidywish.pin', SS_UNLOCK = 'tidywish.unlocked';
-const LS_THEME = 'tidywish.theme.v1', LS_HELLO = 'tidywish.hello.v1', LS_PHONEHINT = 'tidywish.phonehint.v1';
+const LS_THEME = 'tidywish.theme.v1', LS_HELLO = 'tidywish.hello.v1', LS_PHONEHINT = 'tidywish.phonehint.v1', LS_HOMEHINT = 'tidywish.homehint.v1';
 const LS_SEEN = 'tidywish.seen.v1', LS_RECAP = 'tidywish.recap.v1', LS_ERRS = 'tidywish.errors.v1', LS_BUGSENT = 'tidywish.bugsent.v1', LS_RESCUE = 'tidywish.rescue.v1', LS_WATCH = 'tidywish.watchpin.v1';
 const LS_TERMS = 'tidywish.terms.v1', LS_OUTBOX = 'tidywish.outbox.v1', LS_TEST = 'tidywish.testgame.v1', LS_TESTCFG = 'tidywish.test.v1';
 
@@ -1241,7 +1245,7 @@ const watchLocked = () => getMode() === 'viewer' && !!S.settings.watchPin && sto
 function watchPinCard() {
   return `<section class="card center"><div style="font-size:3rem">🔒</div><h2 style="margin:4px 0">This board is private</h2><p class="muted">Type the PIN to watch the game.</p>
     <div class="row gap" style="max-width:260px;margin:14px auto 0"><input id="watch-pin" type="password" inputmode="numeric" autocomplete="off" maxlength="12" placeholder="PIN" class="grow" aria-label="PIN"><button class="btn pink" data-act="watchUnlock">Open</button></div>
-    <p class="small muted" style="margin-top:16px">Housemates: open the link the game master sent you instead.</p></section>`;
+    <p class="small muted" style="margin-top:16px">Housemates: open the link the game master sent you instead, or paste it here.</p>${pasteJoinBox()}</section>`;
 }
 const locked = () => getMode() !== 'test' && !!store.getItem(LS_PIN) && session.getItem(SS_UNLOCK) !== '1';
 const isAdmin = () => { const m = getMode(); return m === 'test' ? testCfg.as === 'gm' : (m === 'local' || m === 'cloud') && !locked(); };
@@ -2271,7 +2275,7 @@ function openModal(html, cls = '', keepScroll = false) {
   m.innerHTML = `<div class="sheet ${cls} ${was ? 'still' : ''}" role="dialog" aria-modal="true">${html}</div>`;
   m.classList.add('open'); if (top) m.querySelector('.sheet').scrollTop = top;
 }
-function closeModal() { const m = $('#modal'); m.classList.remove('open'); m.innerHTML = ''; }
+function closeModal() { const m = $('#modal'); m.classList.remove('open'); m.innerHTML = ''; if (getMode() === 'player') cleanAddress(); }
 
 const val = id => $('#' + id)?.value ?? '';
 const avatar = (p, sm) => `<span class="avatar${sm ? ' sm' : ''}" style="--pc:${esc(p.color)}">${esc(p.emoji)}</span>`;
@@ -2419,6 +2423,7 @@ function viewToday() {
   if (admin) h += `<div class="tiles"><button class="btn tile pink" data-act="openDraw"><span>🎱</span>Draw tasks</button><button class="btn tile" data-act="openAssign"><span>✋</span>Assign tasks</button><button class="btn tile sky" data-act="newTask"><span>＋</span>New task</button><button class="btn tile sage" data-act="givePts"><span>✨</span>Give points</button></div>`;
   if (admin) h += reviewSection();
   if (admin && getMode() === 'cloud' && store.getItem(LS_PHONEHINT) !== 'off') h += phonesCard();
+  h += homeHint();
   if (getMode() === 'player' && !isPlayer()) h += `<section class="card small" role="alert">⚠️ <b>This link doesn't match anyone in the game${cloud.name ? ` called “${esc(cloud.name)}”` : ''}.</b> Maybe the game was set up again since it was sent. Ask the game master for a new link (📨 Send link, on their Today page) and open it on this phone. Until then you can only watch.</section>`;
   if (getMode() === 'viewer') h += `<section class="card small">👀 <b>You're just watching.</b> To tick off your own tasks, ask the game master for <b>your own link</b> and open it on your phone. What you tick goes to them for a quick check.</section>`;
   h += requestsSection();
@@ -2815,8 +2820,8 @@ function setupForOthersMain(mode, c) {
   if (mode === 'player') return `<section class="card"><h3>🙋 This phone is ${p ? esc(p.emoji + ' ' + p.name) + '\'s' : 'a housemate\'s'}</h3>
       ${p ? '<p class="small">Tick off your tasks, grab extras, swap and shop with your points. The game master checks what you tick (⏳ means it\'s waiting for a check).</p>' : '<p class="small">This link belongs to someone who isn\'t in the game any more. Ask the game master for a new link.</p>'}
       ${outbox.length ? `<p class="small err">${plural(outbox.length, 'change')} not sent yet. They'll go as soon as you're online.</p>` : ''}
-      <div class="row gap wrap"><button class="btn" data-act="syncNow">↻ Sync now</button><button class="btn danger" data-act="leavePlayer">Disconnect this phone</button></div></section>${rulesCard()}`;
-  return `<section class="card"><h3>👀 You're viewing</h3><p class="small">This board is read-only. Housemates: ask the game master for your own link, so you can tick off your tasks from your phone.</p></section>${viewer.loaded ? rulesCard() : ''}
+      <div class="row gap wrap">${p && !standalone() ? '<button class="btn lav" data-act="homeShow">📲 Add to home screen</button>' : ''}<button class="btn" data-act="syncNow">↻ Sync now</button><button class="btn danger" data-act="leavePlayer">Disconnect this phone</button></div></section>${rulesCard()}`;
+  return `<section class="card"><h3>👀 You're viewing</h3><p class="small">This board is read-only. Housemates: ask the game master for your own link, so you can tick off your tasks from your phone. Got it already? Paste it here:</p>${pasteJoinBox()}</section>${viewer.loaded ? rulesCard() : ''}
     ${mode === 'viewer' ? `<details class="card setsec" data-sec="login" ${ui.setupOpen.login || !viewer.loaded ? 'open' : ''}><summary>🔑 Game master login</summary>${connectForm(c)}</details>` : ''}
     ${locked() ? `<button class="btn big lav" data-act="unlock">🔓 Unlock editing</button>` : ''}`;
 }
@@ -3060,6 +3065,37 @@ function inviteLink(p) {
   if (c.branch !== DATA_BRANCH) j.b = c.branch;
   return url + '#join=' + b64urlEnc(JSON.stringify(j));
 }
+// 📲 On the home screen. An iPhone keeps a home-screen app's storage apart from Safari's, so the icon has to
+// open the housemate's own link: while this window is open the address carries their key again (it's taken
+// out of the address bar the rest of the time), and the icon remembers that address.
+const standalone = () => !!(window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone);
+const myJoinHash = () => {
+  if (getMode() !== 'player' || !cloud.token || !cloud.pid) return '';
+  const j = { o: cloud.owner, r: cloud.repo, t: cloud.token, p: cloud.pid, n: cloud.name || person(cloud.pid)?.name || '' };
+  if (cloud.branch && cloud.branch !== DATA_BRANCH) j.b = cloud.branch;
+  return '#join=' + b64urlEnc(JSON.stringify(j));
+};
+const cleanAddress = () => { if (/^#join=/.test(location.hash)) history.replaceState(null, '', location.pathname + location.search); };
+function homeModal() {
+  const h = myJoinHash(); if (!h) return;
+  history.replaceState(null, '', location.pathname + location.search + h);
+  openModal(`${sheetHead('📲 Put Tidy Wish on your home screen')}
+    <p class="small" style="margin-top:0">Then it opens with one tap, already as you. Keep this window open while you add it: it's what tells the icon it's you.</p>
+    <div class="note"><b>iPhone</b> (Safari)<ol class="small" style="margin:6px 0 0;padding-left:20px"><li>Tap <b>Share</b> (the square with the arrow ⬆️)</li><li>Scroll down, tap <b>Add to Home Screen</b></li><li>Tap <b>Add</b></li></ol></div>
+    <div class="note" style="margin-top:8px"><b>Android</b> (Chrome)<ol class="small" style="margin:6px 0 0;padding-left:20px"><li>Tap <b>⋮</b> (top right)</li><li>Tap <b>Add to Home screen</b> (or <b>Install app</b>)</li><li>Tap <b>Add</b></li></ol></div>
+    <button class="btn big pink" style="width:100%;margin-top:12px" data-act="homeDone">Done ✨</button>`);
+}
+const homeHint = () => getMode() === 'player' && isPlayer() && !standalone() && store.getItem(LS_HOMEHINT) !== 'off'
+  ? `<section class="card small row gap" style="align-items:center"><span style="font-size:1.6rem">📲</span><span class="grow"><b>Put Tidy Wish on your home screen</b>, so it opens like an app.</span>
+      <button class="btn sm lav" data-act="homeShow">Show me how</button><button class="icon sm" data-act="homeHide" aria-label="No thanks">✕</button></section>` : '';
+// A housemate's link pasted on the watch page (say, in a home-screen app that isn't set up yet).
+function joinFromText(text) {
+  const m = String(text || '').match(/#join=([A-Za-z0-9_-]+)/);
+  let ok = false; if (m) try { const j = JSON.parse(b64urlDec(m[1])); ok = !!(j && j.o && j.r && j.t && j.p); } catch { /* not a link */ }
+  if (!ok) return toast('That\'s not a housemate\'s link. Copy the whole link the game master sent you.');
+  location.hash = 'join=' + m[1]; // the page reloads and this becomes their phone
+}
+const pasteJoinBox = () => `<div class="row gap" style="max-width:320px;margin:8px auto 0"><input id="join-paste" placeholder="Paste your link" class="grow" autocomplete="off" aria-label="Your link"><button class="btn sky" data-act="joinPaste">Open</button></div>`;
 function inviteModal(pid) {
   const p = person(pid); if (!p) return;
   if (getMode() === 'test') return openModal(`${sheetHead('🔗 ' + esc(p.name) + '\'s own link')}<p>Links are off in 🧪 test mode. To see what ${esc(p.name)} would see, tap their name in the test bar at the top.</p>`);
@@ -3068,7 +3104,7 @@ function inviteModal(pid) {
   const c = cloudCfg();
   openModal(`${sheetHead('🔗 ' + esc(p.name) + '\'s own link')}
     ${p.phoneAt ? `<p class="small" style="margin-top:0">✅ ${esc(p.name)}'s phone is linked (since ${esc(fmtShort(dkey(new Date(p.phoneAt))))}). Send it again only if they got a new phone.</p>` : ''}
-    <p class="small" style="margin-top:0">Opening this on ${esc(p.name)}'s phone makes it theirs: they can tick off their tasks (with a little sparkle ✨), grab extras, swap and shop. What they tick lands in your 📥 To review.</p>
+    <p class="small" style="margin-top:0">Opening this on ${esc(p.name)}'s phone makes it theirs: they can tick off their tasks (with a little sparkle ✨), grab extras, swap and shop. What they tick lands in your 📥 To review. Then they can tap 📲 <b>Put Tidy Wish on your home screen</b> for an app icon.</p>
     <input id="inv-link" readonly value="${esc(link)}" aria-label="Link">
     <div class="row gap wrap" style="margin-top:8px"><button class="btn pink" data-act="copyInvite">📋 Copy link</button>${navigator.share ? `<button class="btn" data-act="shareInvite" data-id="${p.id}">📤 Share…</button>` : ''}</div>
     <div class="note" style="margin-top:12px">🔐 <b>Send it only to ${esc(p.name)}</b>, in a private message (not a group chat). The link holds a key that can change the game file on GitHub. If a link ends up somewhere it shouldn't, delete that key on GitHub and make a new one.</div>
@@ -3759,6 +3795,10 @@ const A = {
   },
   delReward: d => { S.rewards = S.rewards.filter(r => r.id !== d.id); closeModal(); save(); },
   restockAll: () => { S.rewards.forEach(r => { r.left = r.stock; r.period = periodOf(r); if (r.each) r.resetAt = Date.now(); }); save(); toast('Everything restocked ✨'); },
+  homeShow: () => homeModal(),
+  homeDone: () => { closeModal(); toast('✨ Look for the Tidy Wish icon on your home screen'); },
+  homeHide: () => { store.setItem(LS_HOMEHINT, 'off'); render(); toast('It\'s in ⚙️ Setup whenever you want it'); },
+  joinPaste: () => joinFromText(val('join-paste')),
   termsOk: () => { if (remoteMode() && termsShown) store.setItem(LS_TERMS, termsShown); closeModal(); },
   termsAgain: () => {
     const st = S.settings, t = $('#s-terms'); if (t) st.terms = t.value.trim().slice(0, 2000);
@@ -4066,6 +4106,7 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Enter' && e.target.id === 'as-name') A.asAdd();
   if (e.key === 'Enter' && e.target.id === 'unlock-pin') A.unlockGo();
   if (e.key === 'Enter' && e.target.id === 'watch-pin') A.watchUnlock();
+  if (e.key === 'Enter' && e.target.id === 'join-paste') A.joinPaste();
 });
 $('#importFile').addEventListener('change', async e => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;

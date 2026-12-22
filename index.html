@@ -474,6 +474,13 @@ const isSpecialMode = m => SPECIAL_MODES.includes(m);
 const ptsRange = m => isSpecialMode(m) ? [SPECIAL_MIN, SPECIAL_MAX] : m === 'challenge' ? [0, 2] : [1, MAX_NORMAL];
 const ROOMS = { Kitchen: '🍳', 'Dining room': '🍽️', 'Living room': '🛋️', Bedroom: '🛏️', 'Study room': '💻', Library: '📚', Bathroom: '🪥', Hallway: '🚪', Laundry: '🧺', Inventory: '📋', Errands: '🛒', Cats: '🐈', Plants: '🪴', 'Whole house': '🏠', Challenges: '💪' };
 const HOME_ROOMS = ['Kitchen', 'Dining room', 'Living room', 'Bedroom', 'Study room', 'Library', 'Bathroom', 'Hallway'];
+// 🧹 A 2-pt “Declutter the …” task for every room of the house (lottery tasks, added in v18).
+const DECLUTTER = HOME_ROOMS.map(r => [r, 'Declutter the ' + (r === 'Study room' ? 'study' : r.toLowerCase())]);
+// Puts lottery task t among its room's tasks, before the first smaller lottery task (each room's list goes biggest-first).
+function placeInRoom(tasks, t) {
+  const room = tasks.map((x, i) => [x, i]).filter(([x]) => x.cat === t.cat), before = room.find(([x]) => (x.mode || 'draw') === 'draw' && x.pts < t.pts);
+  tasks.splice(before ? before[1] : room.length ? room[room.length - 1][1] + 1 : tasks.length, 0, t); return tasks;
+}
 const roomLabel = c => (ROOMS[c] ? ROOMS[c] + ' ' : '') + c;
 const roomOrder = c => { const i = Object.keys(ROOMS).indexOf(c); return i < 0 ? 99 : i; };
 const byRoom = list => Object.entries(groupBy(list, t => t.cat || 'Other')).sort((a, b) => roomOrder(a[0]) - roomOrder(b[0]) || a[0].localeCompare(b[0]));
@@ -655,9 +662,10 @@ const TOPICS = {
   groceries: n => /grocer/i.test(n),
   cozy: (n, c) => c === 'Living room',
   deep: n => /deep[- ]?clean|descale|defrost|extractor hood|behind & under/i.test(n),
+  tidy: n => /declutter|\btidy|\borgani[sz]/i.test(n), // tidying, decluttering and organising: a presentable house
 };
 // The badge themes a task can count toward (⚙️ Setup → Tasks → edit → 🏅 Counts toward), in the order they're offered.
-const TOPIC_LABELS = { cook: '🧑‍🍳 Cooking', dishes: '🫧 Dishes', deep: '🧽 Deep cleaning', floors: '🪣 Floors (mop, vacuum, sweep)', dust: '🐰 Dusting',
+const TOPIC_LABELS = { cook: '🧑‍🍳 Cooking', dishes: '🫧 Dishes', deep: '🧽 Deep cleaning', tidy: '🪞 Tidy & declutter', floors: '🪣 Floors (mop, vacuum, sweep)', dust: '🐰 Dusting',
   laundry: '🧦 Laundry', beds: '🛏️ Bed sheets', groceries: '🛒 Groceries', trash: '🚮 Trash', cats: '😸 Cats', plants: '🌿 Plants', cozy: '🧸 Living room' };
 // What a task counts toward: the theme picked for it, or (automatic) whatever its name and room match. 'none' = no theme.
 const autoTopics = (name, cat) => Object.keys(TOPIC_LABELS).filter(k => TOPICS[k](String(name || ''), cat));
@@ -699,6 +707,10 @@ const BADGES = [
   { e: '🧽', n: 'Deep cleaner', d: '5 deep cleans', t: s => tp(s, 'deep') >= 5, v: s => tp(s, 'deep'), need: 5 },
   { e: '✨', n: 'Spotless', d: '20 deep cleans', t: s => tp(s, 'deep') >= 20, v: s => tp(s, 'deep'), need: 20 },
   { e: '🛠️', n: 'Restoration expert', d: '50 deep cleans', t: s => tp(s, 'deep') >= 50, v: s => tp(s, 'deep'), need: 50 },
+  // 🪞 a presentable house (v18): tidying, decluttering, organising
+  { e: '🪞', n: 'Guest-ready', d: '20 tidy & declutter tasks', t: s => tp(s, 'tidy') >= 20, v: s => tp(s, 'tidy'), need: 20 },
+  { e: '🏡', n: 'Show home', d: 'Keep the house presentable: 75 tidy & declutter tasks', t: s => tp(s, 'tidy') >= 75, v: s => tp(s, 'tidy'), need: 75 },
+  { e: '📦', n: 'Less is more', d: `Tidy or declutter all ${HOME_ROOMS.length} rooms of the house`, t: s => s.tidyRooms.size >= HOME_ROOMS.length, v: s => s.tidyRooms.size, need: HOME_ROOMS.length },
   { e: '🪣', n: 'Mop star', d: 'Mop, vacuum or sweep 20 times', t: s => tp(s, 'floors') >= 20, v: s => tp(s, 'floors'), need: 20 },
   { e: '🐰', n: 'Dust bunny hunter', d: 'Dust 15 times', t: s => tp(s, 'dust') >= 15, v: s => tp(s, 'dust'), need: 15 },
   { e: '🧦', n: 'Sock matchmaker', d: '30 laundry tasks', t: s => tp(s, 'laundry') >= 30, v: s => tp(s, 'laundry'), need: 30 },
@@ -816,8 +828,9 @@ const mkReward = ([emoji, name, cost, stock, refill, expiry, kind = 'normal', mi
   ({ id: uid(), emoji, name, cost, stock, refill, expiry, kind, ...(mins ? { mins } : {}), ...(stock != null && !house ? { each: true } : {}), on: true, left: stock, period: null });
 function defaultState() {
   return {
-    v: 17, updatedAt: 0, settings: defaultSettings(), people: [],
-    tasks: DEFAULT_TASKS.map(([cat, name, pts, mode = 'draw', each]) => ({ id: uid(), cat, name, pts, mode, ...(each ? { each: true } : {}) })),
+    v: 18, updatedAt: 0, settings: defaultSettings(), people: [],
+    tasks: DECLUTTER.reduce((l, [cat, name]) => placeInRoom(l, { id: uid(), cat, name, pts: 2, mode: 'draw' }),
+      DEFAULT_TASKS.map(([cat, name, pts, mode = 'draw', each]) => ({ id: uid(), cat, name, pts, mode, ...(each ? { each: true } : {}) }))),
     rewards: DEFAULT_REWARDS.map(mkReward),
     days: {}, specials: [], spawnLog: {}, drawPicks: [], requests: [], processed: [], items: [], log: [], goal: null, goalsDone: [],
   };
@@ -851,7 +864,15 @@ function migrate(d) {
   if (v < 15) upgradeToV15(s);
   if (v < 16) upgradeToV16(s);
   if (v < 17) upgradeToV17(s);
+  if (v < 18) upgradeToV18(s);
   return s;
+}
+// v18: a 2-pt “Declutter the …” lottery task for every room (unless the house already has one by that name).
+// The ids are fixed, so every phone upgrading the same game gets the same tasks.
+function upgradeToV18(s) {
+  const has = n => s.tasks.some(t => String(t.name).trim().toLowerCase() === n.toLowerCase());
+  DECLUTTER.forEach(([cat, name], i) => { if (!has(name)) placeInRoom(s.tasks, { id: `v18declutter${i + 1}`, cat, name, pts: 2, mode: 'draw' }); });
+  s.v = 18;
 }
 // v17: taking out the trash is 👥 one each (everyone can grab it), and “Organise your closet” is four ⭐ specials:
 // a random closet 3, Danny's 2, K's 2 and H's, fully, 8. What's already done stays as it is.
@@ -1473,7 +1494,7 @@ function badgeStats(pid, mvps, until = todayKey()) { // until: the badges as the
     swaps: p.swapCount || 0, peak: p.peak || 0, buys: bought.length, bigBuys: bought.filter(i => i.tier === 'violet').length, spent: sum(bought, i => i.cost || 0),
     boughtNames: bought.map(i => i.name || ''), freeDays: bought.filter(i => i.kind === 'freeday').length,
     monthlySp: 0, maxSpDay: 0, midday: 0, golden: 0, earlyN: 0, lateN: 0, speedrun: false, justInTime: false, hol: new Set(), lucky: false, comeback: false,
-    bday: !!p.bdayGift || Object.values(S.days).some(d => d.bday?.[pid]), partyHelper: false };
+    bday: !!p.bdayGift || Object.values(S.days).some(d => d.bday?.[pid]), partyHelper: false, tidyRooms: new Set() };
   let prev = null; // the day before, for the comeback badge
   const tplById = new Map(S.tasks.map(t => [t.id, t])), tplByName = new Map(S.tasks.map(t => [String(t.name).trim().toLowerCase(), t]));
   const perTask = {}; let streak = 0;
@@ -1484,7 +1505,7 @@ function badgeStats(pid, mvps, until = todayKey()) { // until: the badges as the
       if (t.who !== pid || t.status !== 'done') continue;
       s.done++; n++; perTask[t.name] = (perTask[t.name] || 0) + 1;
       const tpl = (t.tid && tplById.get(t.tid)) || tplByName.get(String(t.name).trim().toLowerCase()), cat = t.cat || tpl?.cat; if (cat) s.cat[cat] = (s.cat[cat] || 0) + 1;
-      for (const topic of taskTopics(tpl, t.name, cat)) s.topic[topic] = (s.topic[topic] || 0) + 1;
+      for (const topic of taskTopics(tpl, t.name, cat)) { s.topic[topic] = (s.topic[topic] || 0) + 1; if (topic === 'tidy' && HOME_ROOMS.includes(cat)) s.tidyRooms.add(cat); }
       if (t.src === 'daily') s.routine++;
       else if (t.kind !== 'auto') { s.extras++; ex++; }
       if (t.kind === 'special') { s.specials++; sp++; if (t.per === 'month') s.monthlySp++; }
@@ -1715,6 +1736,9 @@ function setSpecialDone(s, done, opts = {}) {
 // the same or more is free too. Letting go of an assigned task, or trading it for a smaller one, uses a turn:
 // small tasks every swapSmallDays days, big ones (bigFrom+ pts) every swapBigDays. Extras and specials were
 // volunteered, so letting them go is always free. A 🎟️ swap pass (if the shop sells one) skips the wait once.
+// The game master decides: letting go on the game master's device never uses anyone's turn, and neither do
+// the game master's own (👑) let-gos on a phone. player = it's happening on a housemate's phone.
+const exchangeFree = (p, player) => !player || !!p?.gm;
 const exchangeSize = t => t.kind !== 'auto' ? null : t.pts >= S.settings.bigFrom ? 'big' : 'small';
 const exchangeDays = size => size === 'big' ? S.settings.swapBigDays : S.settings.swapSmallDays;
 function exchangeReady(p, size, k) {
@@ -1723,9 +1747,9 @@ function exchangeReady(p, size, k) {
 }
 const swapPasses = pid => S.items.filter(i => i.pid === pid && i.kind === 'swappass' && i.status === 'active' && !isExpired(i));
 // Uses up the person's turn (or a swap pass). Returns what's needed to undo it, or null if they have to wait.
-function spendExchange(p, t, k) {
+function spendExchange(p, t, k, free = false) {
   const size = exchangeSize(t), undo = { pid: p.id, swaps: { ...(p.swaps || {}) }, passId: null };
-  if (!size) return undo;
+  if (!size || free) return undo;
   if (exchangeReady(p, size, k).ok) { p.swaps = { ...(p.swaps || {}), [size]: k > (p.swaps?.[size] || '') ? k : p.swaps[size] }; return undo; }
   const pass = swapPasses(p.id)[0]; if (!pass) return null;
   pass.status = 'used'; pass.usedAt = Date.now(); undo.passId = pass.id; return undo;
@@ -2006,7 +2030,8 @@ function applyEvent(ev) {
   const k = ev.k, at = ev.at || Date.now(), tk = ev.task ?? ev.id; // phones before v5 sent the task's id as the event id
   if (k && k <= todayKey() && ['done', 'undo', 'claim', 'letgo', 'daily', 'pick'].includes(ev.type)) ensureDaily(k); // their phone already shows that day's every-day tasks
   switch (ev.type) {
-    case 'done': { const t = findTask(k, tk), why = notMine(t, p); if (why) return nope(why); setDone(t, true, { review: true, at }); return OK; }
+    case 'done': { const t = findTask(k, tk); if (t?.who === p.id && t.status === 'done') return OK; // already ticked (say, by the game master too): nothing to do
+      const why = notMine(t, p); if (why) return nope(why); setDone(t, true, { review: true, at }); return OK; }
     case 'daily': { // older phones ticked every-day tasks without grabbing them first
       const t = findTask(k, tk);
       if (!t || t.src !== 'daily') return nope('that task is gone');
@@ -2040,7 +2065,7 @@ function applyEvent(ev) {
       if (t.src === 'list') { // picked from the list: it just goes back there, no strings attached
         S.days[k].tasks = S.days[k].tasks.filter(x => x !== t); log(p.id, `put “${t.name}” back on the task list`, '↩️', at); return OK;
       }
-      if (!spendExchange(p, t, k)) return nope('they have to wait to let go of another task like this');
+      if (!spendExchange(p, t, k, exchangeFree(p, true))) return nope('they have to wait to let go of another task like this');
       if (isEach(t) && openEach(k, t)) { S.days[k].tasks = S.days[k].tasks.filter(x => x !== t); log(p.id, `let go of “${t.name}”`, '🫳', at); return OK; }
       t.who = null; t.kind = 'open'; log(p.id, `let go of “${t.name}” (${t.src === 'daily' ? 'back in 🔁 Every day' : 'now up for grabs'})`, '🫳', at); return OK;
     }
@@ -2049,7 +2074,7 @@ function applyEvent(ev) {
       if (t.src === 'list') return nope('a task picked from the list can only be put back');
       if (isEach(t) || isEach(x)) return nope('👥 one-each tasks can\'t be swapped');
       if (!x || x.who || x.src === 'daily' || x.status !== 'todo') return nope('someone grabbed the other task first');
-      if (tradeCosts(t, x) && !spendExchange(p, t, k)) return nope('they have to wait to swap for a smaller task');
+      if (tradeCosts(t, x) && !spendExchange(p, t, k, exchangeFree(p, true))) return nope('they have to wait to swap for a smaller task');
       swapTasks(t, x); bumpSwaps(p.id); log(p.id, `swapped “${t.name}” for “${x.name}” from Up for grabs`, '🔄', at); return OK;
     }
     case 'swapAsk': {
@@ -2078,7 +2103,8 @@ function applyEvent(ev) {
       if (isEach(s)) { if (hasMineSp(s, p.id)) return nope('they already have this one'); takeEachSp(s, p.id, 'e' + ev.id); log(p.id, `took on the special task “${s.name}”`, '⭐', at); return OK; }
       s.who = p.id; log(p.id, `took on the special task “${s.name}”`, '⭐', at); return OK;
     }
-    case 'spDone': { const s = findSpecial(ev.sid), why = notMine(s, p); if (why) return nope(why); setSpecialDone(s, true, { review: true, at, day: k }); return OK; }
+    case 'spDone': { const s = findSpecial(ev.sid); if (s?.who === p.id && s.status === 'done') return OK; // already ticked
+      const why = notMine(s, p); if (why) return nope(why); setSpecialDone(s, true, { review: true, at, day: k }); return OK; }
     case 'spUndo': {
       const s = findSpecial(ev.sid);
       if (!s || s.who !== p.id || s.status !== 'done') return nope('it isn\'t ticked');
@@ -2788,7 +2814,7 @@ function rulesCard() {
     <li>✅ Tick off your tasks when they're done. The game master checks them (⏳): the points come in once they're approved, and a task that isn't really done goes back on your list.</li>
     <li>🙋 Want more? Grab tasks from 🫧 Up for grabs (after the draw, every task nobody got is there), 🔁 Every day and ⭐ Special tasks. On days without a draw, pick any task from the 📋 task list (drawn plus picked tasks fit under the daily limit). They go on your own list, and work the same way: tick, check, points. 💪 Personal challenges are tiny bonuses.</li>
     <li>🤝 Swapping with a housemate is free: ask, and they say yes or no. Taking a task worth the same or more from Up for grabs is free too.</li>
-    <li>🫳 Letting go of an assigned task (or taking a smaller one): small tasks once every ${plural(st.swapSmallDays, 'day')}, big ones (${st.bigFrom}+ pts) once every ${plural(st.swapBigDays, 'day')}.</li>
+    <li>🫳 Letting go of an assigned task (or taking a smaller one): small tasks once every ${plural(st.swapSmallDays, 'day')}, big ones (${st.bigFrom}+ pts) once every ${plural(st.swapBigDays, 'day')}. ${isPlayer() && person(me())?.gm ? 'You\'re the game master 👑: no wait for you.' : 'The game master 👑 can let go anytime, of their own tasks or for anyone, and that never uses anyone\'s turn.'}</li>
     ${st.lockDays > 0 ? (isPlayer() && person(me())?.noLock ? '<li>🔓 Your shop never closes: the game master switched the shop lock off for you.</li>'
       : `<li>🔒 ${isPlayer() ? 'Your' : 'A'} shop closes for ${plural(st.lockDays, 'day')} after a day where ${isPlayer() ? 'you' : 'they'} did less than ${st.goodPct}% of ${isPlayer() ? 'your' : 'their'} assigned tasks. Days with no assigned tasks, or that the game master marks 🔓, never close it.${(() => { const n = activePeople().filter(x => x.noLock).map(x => x.name); return n.length && !isPlayer() ? ` It never closes for ${esc(n.join(' and '))}.` : ''; })()}</li>`) : ''}
   </ul></section>`;
@@ -2913,13 +2939,16 @@ function exchangeBlock(t, k, p, player = false) {
   const swapAct = player ? 'pSwapPick' : 'swapPick', letAct = player ? 'pLetGo' : 'letGo';
   if (!size) return `<div class="note"><b>🤝 Swap or let go</b><p class="small" style="margin:4px 0 8px">Extras can be swapped or let go anytime. Letting go puts it back in Up for grabs.</p>
     <div class="row gap wrap"><button class="btn sm lav" data-act="${swapAct}" ${args}>🔄 Swap…</button><button class="btn sm" data-act="${letAct}" ${args}>🫳 Let go</button></div></div>`;
-  const st = S.settings, r = exchangeReady(p, size, k), passes = swapPasses(p.id).length, can = r.ok || passes;
+  const st = S.settings, r = exchangeReady(p, size, k), passes = swapPasses(p.id).length, free = exchangeFree(p, player), can = free || r.ok || passes;
   const range = size === 'big' ? `${st.bigFrom}+ pts` : `1–${st.bigFrom - 1} pts`;
   const status = r.ok ? '✓ Ready now.' : `Next one on ${fmtShort(r.next)}.` + (passes ? ` Or use a 🎟️ swap pass (${passes}).` : '');
+  const rule = !free ? `Letting go (or taking a smaller task): ${size} tasks (${range}) once every ${plural(exchangeDays(size), 'day')}. <b>${esc(status)}</b>`
+    : player ? 'You\'re the game master 👑: let go (or take a smaller task) anytime. <b>No wait.</b>'
+    : `Letting go (or taking a smaller task) here is <b>free anytime</b>: you're the game master 👑, so it doesn't use ${p.gm ? 'a turn' : `${esc(p.name)}'s turn`}.${p.gm ? '' : ` On their phone: ${size} tasks (${range}) once every ${plural(exchangeDays(size), 'day')}. ${esc(status)}`}`;
   return `<div class="note"><b>🤝 Swap or let go</b>
     <p class="small" style="margin:4px 0">Swapping with a housemate is always free${player ? ' (they say yes or no)' : ''}. So is taking a task from Up for grabs worth ${t.pts}+ pts.</p>
-    <p class="small" style="margin:0 0 8px">Letting go (or taking a smaller task): ${size} tasks (${range}) once every ${plural(exchangeDays(size), 'day')}. <b>${esc(status)}</b></p>
-    <div class="row gap wrap"><button class="btn sm lav" data-act="${swapAct}" ${args}>🔄 Swap…</button><button class="btn sm" data-act="${letAct}" ${args} ${can ? '' : 'disabled'}>🫳 Let go</button>${!r.ok && passes ? '<span class="small muted">uses a pass</span>' : ''}</div></div>`;
+    <p class="small" style="margin:0 0 8px">${rule}</p>
+    <div class="row gap wrap"><button class="btn sm lav" data-act="${swapAct}" ${args}>🔄 Swap…</button><button class="btn sm" data-act="${letAct}" ${args} ${can ? '' : 'disabled'}>🫳 Let go</button>${!free && !r.ok && passes ? '<span class="small muted">uses a pass</span>' : ''}</div></div>`;
 }
 function taskMenu(k, id) {
   const t = findTask(k, id); if (!t) return;
@@ -2963,7 +2992,7 @@ function swapModal(k, id, player = false) {
     const mine = myLoad - (t.kind === 'auto' ? t.pts : 0) + (t.kind === 'auto' ? x.pts : 0);
     const theirs = o && x.kind === 'auto' ? autoLoad(k, o.id) - x.pts + (t.kind === 'auto' ? t.pts : 0) : null;
     const fmt = (n, who) => `${esc(who)} → ${n}/${cap}${n > cap ? ' ⚠️' : ''}`;
-    const costs = !o && tradeCosts(t, x), turn = costs ? exchangeReady(p, exchangeSize(t), k) : null;
+    const costs = !o && !exchangeFree(p, player) && tradeCosts(t, x), turn = costs ? exchangeReady(p, exchangeSize(t), k) : null;
     const blocked = costs && !turn.ok && !swapPasses(p.id).length;
     const tag = o ? '' : costs ? (blocked ? ` · next turn ${esc(fmtShort(turn.next))}` : ' · uses a turn') : ' · free';
     const btn = o && player
@@ -3066,7 +3095,7 @@ function personEditModal(id) {
     <div class="row gap"><select id="pe-bm" style="flex:2"><option value="">Month</option>${MONTHS.map((m, i) => `<option value="${String(i + 1).padStart(2, '0')}" ${bdayOf(p)?.slice(0, 2) === String(i + 1).padStart(2, '0') ? 'selected' : ''}>${m}</option>`).join('')}</select>
       <select id="pe-bd" style="flex:1"><option value="">Day</option>${Array.from({ length: 31 }, (_, i) => String(i + 1).padStart(2, '0')).map(d => `<option value="${d}" ${bdayOf(p)?.slice(3) === d ? 'selected' : ''}>${+d}</option>`).join('')}</select></div>
     <label class="row gap small" style="margin-top:14px"><input type="checkbox" id="pe-nolock" ${p.noLock ? 'checked' : ''}> 🔓 Their shop never closes <span class="muted">(not even after a day under ${S.settings.goodPct}% of their assigned tasks)</span></label>
-    <label class="row gap small" style="margin-top:8px"><input type="checkbox" id="pe-gm" ${p.gm ? 'checked' : ''}> 👑 This is my own profile (game master) <span class="muted">(it stays when you start over, and can't be removed)</span></label>
+    <label class="row gap small" style="margin-top:8px"><input type="checkbox" id="pe-gm" ${p.gm ? 'checked' : ''}> 👑 This is my own profile (game master) <span class="muted">(it stays when you start over, can't be removed, and lets go of tasks anytime)</span></label>
     <div class="row gap wrap" style="margin-top:16px"><button class="btn big pink" data-act="savePerson" data-id="${p.id}">Save</button>${p.gm ? '' : `<button class="btn danger" data-act="removePerson" data-id="${p.id}">👋 Remove</button>`}</div>
     <p class="small muted">${p.gm ? `👑 ${esc(p.name)} is your own profile, so it can't be removed. Untick 👑 first if you really want to.` : 'Removing keeps their points and history, so you can bring them back from Setup.'}</p>`);
 }
@@ -3400,7 +3429,7 @@ const A = {
   },
   letGo: d => {
     const t = findTask(d.k, d.id), p = t && person(t.who); if (!p || t.status !== 'todo') return;
-    const undo = spendExchange(p, t, d.k); if (!undo) return toast(`${p.name} has to wait to let go of another task like this`);
+    const undo = spendExchange(p, t, d.k, true); // the game master decides: it doesn't use their turn
     ui.lastExchange = { ...undo, k: d.k, tasks: [{ ...t }], text: `let go of “${t.name}” (now up for grabs)` };
     if (isEach(t) && openEach(d.k, t)) S.days[d.k].tasks = S.days[d.k].tasks.filter(x => x !== t); // the open one is still there for others
     else { t.who = null; t.kind = 'open'; }
@@ -3413,7 +3442,6 @@ const A = {
     if (!p || !x || t.status !== 'todo' || x.status !== 'todo') return;
     const o = x.who && person(x.who);
     const undo = { pid: p.id, swaps: { ...(p.swaps || {}) }, passId: null, counts: Object.fromEntries([p, o].filter(Boolean).map(q => [q.id, q.swapCount || 0])) };
-    if (!o && tradeCosts(t, x)) { const u = spendExchange(p, t, d.k); if (!u) return toast(`${p.name} has to wait to swap for a smaller task`); undo.passId = u.passId; }
     const text = o ? `swapped “${t.name}” with ${o.name}'s “${x.name}”` : `swapped “${t.name}” for “${x.name}” from Up for grabs`;
     ui.lastExchange = { ...undo, k: d.k, tasks: [{ ...t }, { ...x }], text };
     swapTasks(t, x); bumpSwaps(p.id, ...(o ? [o.id] : []));

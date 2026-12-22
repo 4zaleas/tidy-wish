@@ -1745,6 +1745,10 @@ function exchangeReady(p, size, k) {
   const last = p.swaps?.[size], next = last ? addDays(last, exchangeDays(size)) : null;
   return { ok: !last || k >= next, next };
 }
+// 🫳 The let-go waits still running for p (small and big), and the game master's button to give the turns back.
+const letGoWaits = (p, k = todayKey()) => !p || p.gm ? [] : ['small', 'big'].map(size => [size, exchangeReady(p, size, k)]).filter(([, r]) => !r.ok);
+const letGoText = (p, w = letGoWaits(p)) => w.length ? `🫳 Letting go on their phone: ${w.map(([size, r]) => `${size} tasks next on ${fmtShort(r.next)}`).join(', ')}.` : '';
+const letGoResetBtn = p => !isAdmin() || !letGoWaits(p).length ? '' : `<button class="btn sm sage" data-act="letGoReset" data-id="${p.id}" style="margin-top:8px">↺ Give ${esc(p.name)} their let-go turn back</button>`;
 const swapPasses = pid => S.items.filter(i => i.pid === pid && i.kind === 'swappass' && i.status === 'active' && !isExpired(i));
 // Uses up the person's turn (or a swap pass). Returns what's needed to undo it, or null if they have to wait.
 function spendExchange(p, t, k, free = false) {
@@ -2944,7 +2948,7 @@ function exchangeBlock(t, k, p, player = false) {
   const status = r.ok ? '✓ Ready now.' : `Next one on ${fmtShort(r.next)}.` + (passes ? ` Or use a 🎟️ swap pass (${passes}).` : '');
   const rule = !free ? `Letting go (or taking a smaller task): ${size} tasks (${range}) once every ${plural(exchangeDays(size), 'day')}. <b>${esc(status)}</b>`
     : player ? 'You\'re the game master 👑: let go (or take a smaller task) anytime. <b>No wait.</b>'
-    : `Letting go (or taking a smaller task) here is <b>free anytime</b>: you're the game master 👑, so it doesn't use ${p.gm ? 'a turn' : `${esc(p.name)}'s turn`}.${p.gm ? '' : ` On their phone: ${size} tasks (${range}) once every ${plural(exchangeDays(size), 'day')}. ${esc(status)}`}`;
+    : `Letting go (or taking a smaller task) here is <b>free anytime</b>: you're the game master 👑, so it doesn't use ${p.gm ? 'a turn' : `${esc(p.name)}'s turn`}.${p.gm ? '' : ` On their phone: ${size} tasks (${range}) once every ${plural(exchangeDays(size), 'day')}. ${esc(status)}${r.ok ? '' : ` <button class="link" data-act="letGoReset" data-id="${p.id}">↺ Give it back now</button>`}`}`;
   return `<div class="note"><b>🤝 Swap or let go</b>
     <p class="small" style="margin:4px 0">Swapping with a housemate is always free${player ? ' (they say yes or no)' : ''}. So is taking a task from Up for grabs worth ${t.pts}+ pts.</p>
     <p class="small" style="margin:0 0 8px">${rule}</p>
@@ -3241,7 +3245,7 @@ function afterDone(t, k) {
 const ADMIN = new Set(['goalEdit', 'goalSave', 'goalDel', 'goalUndo', 'goalDone', 'saveDayTask', 'saveSpecialEdit', 'openDraw', 'openAssign', 'openAssignFor', 'asTo', 'asKind', 'asAdd', 'asDel', 'assignGo', 'toggleTask', 'claimTask', 'claimFor', 'taskMenu', 'moveTask', 'excuseTask', 'delTask', 'dayTaskPts', 'personDayMenu', 'toggleFree',
   'toggleSpecial', 'claimSpecial', 'claimSpecialFor', 'specialMenu', 'despawnSpecial', 'spawnSpecial', 'spawnSpecialGo', 'spawnCustom',
   'refundItem', 'addPerson', 'quickAdd', 'addPeopleSave', 'removePerson', 'undoRemove', 'deletePerson', 'deletePersonGo', 'editPerson', 'savePerson', 'restorePerson',
-  'adjustPerson', 'saveAdjust', 'badgePerson', 'saveBadge', 'delBadge', 'editTpl', 'saveTpl', 'delTpl', 'tplPts', 'newTask', 'editReward', 'saveReward', 'delReward', 'restockAll', 'saveRules', 'termsPreview', 'toggleNoLock', 'shopOpen', 'shopClose', 'givePts', 'givePtsFor', 'gpWho', 'gpPts', 'givePtsGo',
+  'adjustPerson', 'saveAdjust', 'badgePerson', 'saveBadge', 'delBadge', 'editTpl', 'saveTpl', 'delTpl', 'tplPts', 'newTask', 'editReward', 'saveReward', 'delReward', 'restockAll', 'saveRules', 'termsPreview', 'toggleNoLock', 'shopOpen', 'shopClose', 'letGoReset', 'givePts', 'givePtsFor', 'gpWho', 'gpPts', 'givePtsGo',
   'exportData', 'importData', 'rescueGet', 'rescueDel', 'resetAll', 'resetConfirm', 'newSeason', 'seasonGo', 'seasonApprove', 'restoreGo', 'setPin', 'clearPin', 'drawSpin', 'drawConfirm',
   'letGo', 'swapPick', 'swapGo', 'undoExchange', 'drawCat', 'drawClear', 'undoTpl', 'spawnPer',
   'watchPinSet', 'watchPinOff', 'historyOpen', 'historyMore', 'historyLook', 'historyBack', 'historyGo', 'rvOk', 'rvReopen', 'rvAll', 'invite', 'copyInvite', 'shareInvite', 'saveInviteKey', 'clearInviteKey']);
@@ -3536,12 +3540,17 @@ const A = {
       <button class="btn ${free ? '' : 'sage'}" data-act="toggleFree" data-id="${p.id}">${free ? 'Cancel free day' : '🌴 Make it a free day'}</button></div>
       <p class="small muted">A free day counts as a good day. Their unfinished assigned tasks go to “up for grabs”.</p>
       ${(() => { const g = gateInfo(p.id); return g.ok && !g.opened ? '' : `<p class="small" style="margin:10px 0 0">${esc(gateText(p, g))}</p>${shopLockBtn(p, g)}`; })()}
+      ${letGoWaits(p).length ? `<p class="small" style="margin:10px 0 0">${esc(letGoText(p))}</p>${letGoResetBtn(p)}` : ''}
       <div class="row gap wrap" style="margin-top:14px;padding-top:12px;border-top:1px dashed var(--line)"><button class="btn" data-act="editPerson" data-id="${p.id}">✏️ Edit name, icon, colour</button><button class="btn danger" data-act="removePerson" data-id="${p.id}">👋 Remove ${esc(p.name)}</button></div>`);
   },
   shopOpen: d => {
     const p = person(d.id), t = todayKey(), n = Math.max(0, int(S.settings.lockDays, 1)); if (!p) return;
     for (let i = 1; i <= n; i++) { const k = addDays(t, -i), di = dayInfo(p.id, k); if (di && !di.good) (getDay(k).opened ||= {})[p.id] = true; }
     log(null, `the game master opened ${p.name}'s shop`, '🔓'); closeModal(); save(); toast(`🔓 ${p.name}'s shop is open`);
+  },
+  letGoReset: d => {
+    const p = person(d.id); if (!p) return; delete p.swaps;
+    log(p.id, 'got their let-go turn back from the game master', '🫳'); closeModal(); save(); toast(`🫳 ${p.name} can let go of a task again`);
   },
   shopClose: d => {
     const p = person(d.id); if (!p) return;

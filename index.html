@@ -364,7 +364,7 @@ function ago(ms) { const s = (Date.now() - ms) / 1000; if (s < 60) return 'just 
 const LS_KEY = 'tidywish.state.v1', LS_VIEW = 'tidywish.viewcache.v1', LS_CLOUD = 'tidywish.cloud.v1', LS_PIN = 'tidywish.pin', SS_UNLOCK = 'tidywish.unlocked';
 const LS_THEME = 'tidywish.theme.v1', LS_HELLO = 'tidywish.hello.v1', LS_PHONEHINT = 'tidywish.phonehint.v1';
 const LS_SEEN = 'tidywish.seen.v1', LS_RECAP = 'tidywish.recap.v1', LS_ERRS = 'tidywish.errors.v1', LS_BUGSENT = 'tidywish.bugsent.v1', LS_RESCUE = 'tidywish.rescue.v1', LS_WATCH = 'tidywish.watchpin.v1';
-const LS_OUTBOX = 'tidywish.outbox.v1', LS_TEST = 'tidywish.testgame.v1', LS_TESTCFG = 'tidywish.test.v1';
+const LS_TERMS = 'tidywish.terms.v1', LS_OUTBOX = 'tidywish.outbox.v1', LS_TEST = 'tidywish.testgame.v1', LS_TESTCFG = 'tidywish.test.v1';
 
 /* ---------- when something goes wrong ---------- */
 // The last 20 problems are kept on this device, and a note offers to copy the details. A housemate's phone also
@@ -824,6 +824,8 @@ function defaultSettings() {
 // 📜 Shown to housemates each time they open the game. Change it in ⚙️ Setup → Rules (empty = never shown).
 const DEFAULT_TERMS = 'Not every single task you do around the house will give you points, sadly, but hopefully this point system motivates you a little.\n\nPenalties can still be applied if you\'re a jerk at home.';
 const termsText = () => (S.settings.terms ?? DEFAULT_TERMS).trim();
+// Which version of the terms this is: new text, or the game master's 🔁 Ask everyone again, makes a new one.
+const termsKey = () => pinHash(`terms:${S.settings.termsV || 0}:${termsText()}`);
 const mkReward = ([emoji, name, cost, stock, refill, expiry, kind = 'normal', mins, house]) =>
   ({ id: uid(), emoji, name, cost, stock, refill, expiry, kind, ...(mins ? { mins } : {}), ...(stock != null && !house ? { each: true } : {}), on: true, left: stock, period: null });
 function defaultState() {
@@ -2358,8 +2360,9 @@ function termsModal(text = termsText(), preview = false) {
     ${text.split(/\n\s*\n/).map(p => `<p>${esc(p.trim()).replace(/\n/g, '<br>')}</p>`).join('')}
     <button class="btn big pink" style="width:100%;margin-top:10px" data-act="termsOk">${preview ? 'Close the preview' : 'I agree 🤝'}</button>`, 'terms');
 }
-// Once each time a housemate (or someone watching) opens or reloads the game, once the board has loaded.
-let termsShown = false;
+// 📜 Once on each phone (or watching device), once the board has loaded. After “I agree” the phone remembers
+// it, so they only come back when the game master changes the text or asks everyone again.
+let termsShown = ''; // the version shown during this visit
 // 🎉 New badges pop up once on each device: on a phone for that housemate, on the game master's device for
 // anyone. The first time, badges people already have are just noted, not celebrated. A reached house goal pops up too.
 // (Automated test runs skip this unless they switch it on.)
@@ -2389,8 +2392,14 @@ function newsModal(news, goal) {
   cheer(0, '🎉');
 }
 function maybeTerms() {
-  if (termsShown || !remoteMode() || !termsText() || $('#modal').classList.contains('open')) return;
-  termsShown = true; termsModal();
+  if (!remoteMode()) return;
+  const key = termsText() ? termsKey() : '';
+  if ($('#modal .terms')) { // still waiting for “I agree”, and a newer copy of the game came in: show what's true now
+    if (termsShown !== key) { termsShown = key; if (key && store.getItem(LS_TERMS) !== key) termsModal(); else closeModal(); }
+    return;
+  }
+  if (!key || $('#modal').classList.contains('open') || termsShown === key || store.getItem(LS_TERMS) === key) return;
+  termsShown = key; termsModal();
 }
 
 /* ---------- views ---------- */
@@ -2764,9 +2773,9 @@ function viewSetup() {
     </div>
     <p class="small muted">Swapping with a housemate is always free (they say yes on their phone, or you swap for them). Taking a task worth the same or more from Up for grabs is free too. Letting go, or taking a smaller one, follows the waits above. Extras and ⭐ specials can always be let go.${S.rewards.some(r => r.kind === 'swappass' && r.on !== false) ? ' A 🎟️ swap pass skips the wait once.' : ''}</p>
     <div class="sub">📜 Terms of service</div>
-    <p class="small muted" style="margin:2px 0 6px">Housemates see this each time they open the game, and tap “I agree”. Leave it empty to turn it off.</p>
+    <p class="small muted" style="margin:2px 0 6px">Housemates see this once on their phone and tap “I agree”. They see it again if you change the text, or tap 🔁 Ask everyone again. Leave it empty to turn it off.</p>
     <textarea id="s-terms" rows="5">${esc(S.settings.terms ?? DEFAULT_TERMS)}</textarea>
-    <button class="btn sm" data-act="termsPreview" style="margin-top:6px">👀 Preview</button>
+    <div class="row gap wrap" style="margin-top:6px"><button class="btn sm" data-act="termsPreview">👀 Preview</button><button class="btn sm" data-act="termsAgain">🔁 Ask everyone again</button></div>
     <button class="btn pink" data-act="saveRules" style="margin-top:12px">Save rules</button></details>
   <details class="card setsec" ${open('share')} data-sec="share"><summary>☁️ Sharing with housemates</summary>${share}</details>
   <details class="card setsec" ${open('test')} data-sec="test"><summary>🧪 Test mode & starting over</summary>
@@ -3245,7 +3254,7 @@ function afterDone(t, k) {
 const ADMIN = new Set(['goalEdit', 'goalSave', 'goalDel', 'goalUndo', 'goalDone', 'saveDayTask', 'saveSpecialEdit', 'openDraw', 'openAssign', 'openAssignFor', 'asTo', 'asKind', 'asAdd', 'asDel', 'assignGo', 'toggleTask', 'claimTask', 'claimFor', 'taskMenu', 'moveTask', 'undoMove', 'excuseTask', 'delTask', 'dayTaskPts', 'personDayMenu', 'toggleFree',
   'toggleSpecial', 'claimSpecial', 'claimSpecialFor', 'specialMenu', 'despawnSpecial', 'spawnSpecial', 'spawnSpecialGo', 'spawnCustom',
   'refundItem', 'addPerson', 'quickAdd', 'addPeopleSave', 'removePerson', 'undoRemove', 'deletePerson', 'deletePersonGo', 'editPerson', 'savePerson', 'restorePerson',
-  'adjustPerson', 'saveAdjust', 'badgePerson', 'saveBadge', 'delBadge', 'editTpl', 'saveTpl', 'delTpl', 'tplPts', 'newTask', 'editReward', 'saveReward', 'delReward', 'restockAll', 'saveRules', 'termsPreview', 'toggleNoLock', 'shopOpen', 'shopClose', 'letGoReset', 'givePts', 'givePtsFor', 'gpWho', 'gpPts', 'givePtsGo',
+  'adjustPerson', 'saveAdjust', 'badgePerson', 'saveBadge', 'delBadge', 'editTpl', 'saveTpl', 'delTpl', 'tplPts', 'newTask', 'editReward', 'saveReward', 'delReward', 'restockAll', 'saveRules', 'termsPreview', 'termsAgain', 'toggleNoLock', 'shopOpen', 'shopClose', 'letGoReset', 'givePts', 'givePtsFor', 'gpWho', 'gpPts', 'givePtsGo',
   'exportData', 'importData', 'rescueGet', 'rescueDel', 'resetAll', 'resetConfirm', 'newSeason', 'seasonGo', 'seasonApprove', 'restoreGo', 'setPin', 'clearPin', 'drawSpin', 'drawConfirm',
   'letGo', 'swapPick', 'swapGo', 'undoExchange', 'drawCat', 'drawClear', 'undoTpl', 'spawnPer',
   'watchPinSet', 'watchPinOff', 'historyOpen', 'historyMore', 'historyLook', 'historyBack', 'historyGo', 'rvOk', 'rvReopen', 'rvAll', 'invite', 'copyInvite', 'shareInvite', 'saveInviteKey', 'clearInviteKey']);
@@ -3750,7 +3759,13 @@ const A = {
   },
   delReward: d => { S.rewards = S.rewards.filter(r => r.id !== d.id); closeModal(); save(); },
   restockAll: () => { S.rewards.forEach(r => { r.left = r.stock; r.period = periodOf(r); if (r.each) r.resetAt = Date.now(); }); save(); toast('Everything restocked ✨'); },
-  termsOk: () => closeModal(),
+  termsOk: () => { if (remoteMode() && termsShown) store.setItem(LS_TERMS, termsShown); closeModal(); },
+  termsAgain: () => {
+    const st = S.settings, t = $('#s-terms'); if (t) st.terms = t.value.trim().slice(0, 2000);
+    if (!termsText()) return toast('The terms are empty, so nobody sees them');
+    st.termsV = (st.termsV || 0) + 1; log(null, 'the game master asked everyone to agree to the terms again', '📜'); save();
+    toast('📜 Everyone sees the terms again next time they open the game');
+  },
   termsPreview: () => { const t = val('s-terms').trim(); if (!t) return toast('It\'s empty, so nobody sees it'); termsModal(t, true); },
   saveRules: () => {
     const st = S.settings;
@@ -3952,8 +3967,8 @@ const A = {
   pSpLetGo: d => { if (dispatch('spLetgo', { sid: d.id })) { closeModal(); toast('It\'s up for grabs again'); } },
   leavePlayer: () => openModal(`${sheetHead('Disconnect this phone?')}<p>This phone stops being ${esc(person(me())?.name || cloud.name || 'yours')}'s. ${outbox.length ? `<b>${plural(outbox.length, 'change')} haven't been sent yet</b> and will be lost. ` : ''}You can open your link again anytime.</p>
     <button class="btn big danger" data-act="leavePlayerGo" style="width:100%">Disconnect</button>`),
-  leavePlayerGo: () => { cloud = {}; store.removeItem(LS_CLOUD); outbox = []; storeOutbox(); location.reload(); },
-  joinSwitch: () => { const j = ui.join; if (!j) return; cloud = playerCloud(j); store.setItem(LS_CLOUD, JSON.stringify(cloud)); store.removeItem(LS_VIEW); outbox = []; storeOutbox(); location.reload(); },
+  leavePlayerGo: () => { cloud = {}; store.removeItem(LS_CLOUD); store.removeItem(LS_TERMS); outbox = []; storeOutbox(); location.reload(); },
+  joinSwitch: () => { const j = ui.join; if (!j) return; cloud = playerCloud(j); store.setItem(LS_CLOUD, JSON.stringify(cloud)); store.removeItem(LS_VIEW); store.removeItem(LS_TERMS); outbox = []; storeOutbox(); location.reload(); },
 
   /* 🔗 housemates' own links */
   invite: d => inviteModal(d.id),

@@ -858,7 +858,7 @@ const mkReward = ([emoji, name, cost, stock, refill, expiry, kind = 'normal', mi
   ({ id: uid(), emoji, name, cost, stock, refill, expiry, kind, ...(mins ? { mins } : {}), ...(stock != null && !house ? { each: true } : {}), on: true, left: stock, period: null });
 function defaultState() {
   return {
-    v: 18, updatedAt: 0, settings: defaultSettings(), people: [],
+    v: 19, updatedAt: 0, settings: defaultSettings(), people: [],
     tasks: DECLUTTER.reduce((l, [cat, name]) => placeInRoom(l, { id: uid(), cat, name, pts: 2, mode: 'draw' }),
       DEFAULT_TASKS.map(([cat, name, pts, mode = 'draw', each]) => ({ id: uid(), cat, name, pts, mode, ...(each ? { each: true } : {}) }))),
     rewards: DEFAULT_REWARDS.map(mkReward),
@@ -895,7 +895,18 @@ function migrate(d) {
   if (v < 16) upgradeToV16(s);
   if (v < 17) upgradeToV17(s);
   if (v < 18) upgradeToV18(s);
+  if (v < 19) upgradeToV19(s);
   return s;
+}
+// v19: points from ✨ Give points count for the day they were given (the Board's points, “+N today”, the recap,
+// the house goal), though not as a task or for badges. The ones given before are found in the activity log.
+function upgradeToV19(s) {
+  for (const l of s.log) {
+    const m = /^got \+(\d+) pts? from the game master/.exec(l.text || ''); if (!m || !l.pid || !l.t) continue;
+    const k = dkey(new Date(l.t)); if (s.seasonFrom && k < s.seasonFrom) continue; // an earlier season's
+    const d = (s.days[k] ||= { tasks: [], free: {} }); d.gifts = { ...d.gifts, [l.pid]: (d.gifts?.[l.pid] || 0) + +m[1] };
+  }
+  s.v = 19;
 }
 // v18: a 2-pt “Declutter the …” lottery task for every room (unless the house already has one by that name).
 // The ids are fixed, so every phone upgrading the same game gets the same tasks.
@@ -1444,6 +1455,7 @@ function rangeStats(from, to) {
     if (k < from || k > to) continue;
     for (const t of dayTaskList(k)) if (t.who && t.status === 'done' && out[t.who]) { out[t.who].done++; out[t.who].pts += t.pts; }
     for (const [pid, m] of Object.entries(S.days[k]?.ch || {})) if (out[pid]) out[pid].pts += sum(paidCh(m), c => c.pts || 0);
+    for (const [pid, n] of Object.entries(S.days[k]?.gifts || {})) if (out[pid]) out[pid].pts += n; // ✨ given by the game master
     for (const p of S.people) { const di = dayInfo(p.id, k); if (di && k <= todayKey()) { out[p.id].active++; if (di.good) out[p.id].good++; } }
   }
   return out;
@@ -1456,6 +1468,7 @@ function goalPts(g = S.goal) {
     if (k < g.from || k > t) continue;
     for (const x of dayTaskList(k)) if (x.who && x.status === 'done') n += x.pts;
     for (const m of Object.values(S.days[k]?.ch || {})) n += sum(paidCh(m), c => c.pts || 0);
+    n += sum(Object.values(S.days[k]?.gifts || {}), x => x);
   }
   return Math.max(0, n);
 }
@@ -2020,7 +2033,7 @@ function startSeason(keepPts) {
   if (S.goal) { S.goal.bonus = goalPts(S.goal); S.goal.from = today; }
   for (const [k, day] of Object.entries(S.days)) {
     if (k < today) { delete S.days[k]; continue; }
-    day.tasks = day.tasks.filter(t => t.status !== 'done'); delete day.ch;
+    day.tasks = day.tasks.filter(t => t.status !== 'done'); delete day.ch; delete day.gifts;
   }
   S.specials = S.specials.filter(x => x.status !== 'done');
   for (const p of S.people) { if (!keepPts) p.points = 0; p.peak = Math.max(0, p.points); delete p.swapCount; }
@@ -2498,7 +2511,7 @@ function personDayCard(p, day, k) {
   const allExcused = auto.length > 0 && !counted.length; // every task excused: counts as a perfect day
   const pct = counted.length ? Math.round(doneN / counted.length * 100) : allExcused ? 100 : 0;
   const all = dayTaskList(k).filter(t => t.who === p.id && t.status === 'done');
-  const earned = sum(all, t => t.pts) + sum(paidCh(day.ch?.[p.id]), c => c.pts || 0);
+  const earned = sum(all, t => t.pts) + sum(paidCh(day.ch?.[p.id]), c => c.pts || 0) + (day.gifts?.[p.id] || 0);
   const pend = [...day.tasks, ...S.specials.filter(s => s.doneDay === k)].filter(t => t.who === p.id && t.status === 'done' && t.review === 'pending');
   const pendCh = Object.values(day.ch?.[p.id] || {}).filter(c => c.review === 'pending');
   const waiting = pend.length + pendCh.length, waitPts = sum(pend, t => t.pts) + sum(pendCh, c => c.pts || 0);
@@ -3200,12 +3213,13 @@ function personEditModal(id) {
     <div class="row gap wrap" style="margin-top:16px"><button class="btn big pink" data-act="savePerson" data-id="${p.id}">Save</button>${p.gm ? '' : `<button class="btn danger" data-act="removePerson" data-id="${p.id}">👋 Remove</button>`}</div>
     <p class="small muted">${p.gm ? `👑 ${esc(p.name)} is your own profile, so it can't be removed. Untick 👑 first if you really want to.` : 'Removing keeps their points and history, so you can bring them back from Setup.'}</p>`);
 }
-// ✨ Give points: they go straight into someone's points to spend (with a line in the activity log). Not a task, so no day gets them.
+// ✨ Give points: they go straight into someone's points to spend (with a line in the activity log), and count for
+// today's points on the Board. Not a task, so they don't count as one, or for badges.
 function givePtsModal(pid = ui.give?.pid) {
   ui.give = { pid: pid || null, name: ui.give?.name || '', pts: ui.give?.pts || 2 };
   const g = ui.give, p = g.pid && person(g.pid);
   openModal(`${sheetHead('✨ Give points')}
-    <p class="small muted" style="margin-top:0">The points go straight into their points to spend in the 🛍️ shop. They aren't a task, so they don't count for a day, the leaderboard or badges.</p>
+    <p class="small muted" style="margin-top:0">The points go straight into their points to spend in the 🛍️ shop, and count for today's points on the 🏆 Board. They don't count as a task done, or for badges.</p>
     <label class="f">Who?</label>
     <div class="chips wrap">${activePeople().map(x => `<button class="chip ${g.pid === x.id ? 'on' : ''}" style="--pc:${esc(x.color)}" data-act="gpWho" data-id="${x.id}">${esc(x.emoji)} ${esc(x.name)}</button>`).join('')}</div>
     <label class="f">What for? <span class="muted small">(optional · shows in the activity log)</span></label><input id="gp-name" maxlength="60" value="${esc(g.name)}" placeholder="e.g. Fixed the wobbly chair" data-input="gpName">
@@ -3442,7 +3456,7 @@ const A = {
     S.items = S.items.filter(i => i.pid !== pid);
     S.log = S.log.filter(l => l.pid !== pid);
     S.specials = S.specials.filter(s => s.who !== pid || s.status !== 'done').map(s => (s.who === pid ? { ...s, who: null } : s));
-    for (const day of Object.values(S.days)) { day.tasks = day.tasks.filter(t => t.who !== pid); if (day.free) delete day.free[pid]; if (day.ch) delete day.ch[pid]; }
+    for (const day of Object.values(S.days)) { day.tasks = day.tasks.filter(t => t.who !== pid); if (day.free) delete day.free[pid]; if (day.ch) delete day.ch[pid]; if (day.gifts) delete day.gifts[pid]; }
     S.requests = S.requests.filter(r => r.from !== pid && r.to !== pid);
     closeModal(); save(); toast(`${name} deleted`);
   },
@@ -3455,6 +3469,7 @@ const A = {
     const g = ui.give, p = g && person(g.pid); if (!p) return;
     const why = val('gp-name').trim();
     addPoints(p, g.pts); log(p.id, `got +${plural(g.pts, 'pt')} from the game master${why ? ` for “${why}”` : ''}`, '✨');
+    const day = getDay(todayKey()); day.gifts = { ...day.gifts, [p.id]: (day.gifts?.[p.id] || 0) + g.pts };
     ui.give = null; closeModal(); save(); cheer(g.pts, '✨'); toast(`+${g.pts} pts for ${p.name} ✨`);
   },
   saveAdjust: d => {

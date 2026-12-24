@@ -860,7 +860,7 @@ const mkReward = ([emoji, name, cost, stock, refill, expiry, kind = 'normal', mi
   ({ id: uid(), emoji, name, cost, stock, refill, expiry, kind, ...(mins ? { mins } : {}), ...(stock != null && !house ? { each: true } : {}), on: true, left: stock, period: null });
 function defaultState() {
   return {
-    v: 20, updatedAt: 0, settings: defaultSettings(), people: [],
+    v: 21, updatedAt: 0, settings: defaultSettings(), people: [],
     tasks: DECLUTTER.reduce((l, [cat, name]) => placeInRoom(l, { id: uid(), cat, name, pts: 2, mode: 'draw' }),
       DEFAULT_TASKS.map(([cat, name, pts, mode = 'draw', each]) => ({ id: uid(), cat, name, pts, mode, ...(each ? { each: true } : {}) }))),
     rewards: DEFAULT_REWARDS.map(mkReward),
@@ -899,7 +899,23 @@ function migrate(d) {
   if (v < 18) upgradeToV18(s);
   if (v < 19) upgradeToV19(s);
   if (v < 20) upgradeToV20(s);
+  if (v < 21) upgradeToV21(s);
   return s;
+}
+// v21: 🎄 Christmas tasks, ⭐ specials anyone can grab. “Get dressed up” is 👥 one each, “Clean up after cooking” up
+// to 3 each. They're put up for Christmas week now; any other year, put them up from Today → Special tasks → ＋ Add.
+const V21_XMAS = [['v21xmas1', 'Get dressed up', 2, { each: true }], ['v21xmas2', 'Pick up the masitas', 2], ['v21xmas3', 'Bake sweets for Xmas', 5],
+  ['v21xmas4', 'Cook Xmas food', 6], ['v21xmas5', 'Prepare the Xmas table', 2], ['v21xmas6', 'Clean up after cooking', 2, { each: true, times: 3 }],
+  ['v21xmas7', 'Host an activity', 7], ['v21xmas8', 'Serve the food', 3], ['v21xmas9', 'Seasonal grocery run', 3]];
+function upgradeToV21(s) {
+  const d = parseKey('2026-12-25'); d.setDate(d.getDate() - ((d.getDay() - (s.settings.weekStart ?? 1) + 7) % 7)); // Christmas week (S isn't there yet)
+  const from = dkey(d), to = addDays(from, 6);
+  for (const [id, name, pts, more] of V21_XMAS) {
+    if (s.tasks.some(t => String(t.name).trim().toLowerCase() === name.toLowerCase())) continue; // the house has one by that name already
+    s.tasks.push({ id, cat: 'Christmas', name, pts, mode: 'manual', ...more });
+    if (todayKey() <= to) s.specials.push({ id: `s${id}${from.replace(/-/g, '')}`, tid: id, name, pts, cat: 'Christmas', per: 'week', from, to, kind: 'special', who: null, status: 'todo', doneDay: null });
+  }
+  s.v = 21;
 }
 // v20: the birthdays again (they went when the game was set up anew on 20 Dec), Mini's too, unless one is set;
 // “Organise Mini's closet” (a 2-pt monthly special, like Danny's and K's) while Mini is in the house; and a new
@@ -1353,7 +1369,9 @@ const isEach = x => !!x && !!tplOf(x)?.each;
 const hasMine = (k, x, pid) => !!pid && (S.days[k]?.tasks || []).some(t => t.who === pid && sameName(t.name, x.name));
 const openEach = (k, x) => (S.days[k]?.tasks || []).find(t => t !== x && !t.who && t.status === 'todo' && sameName(t.name, x.name));
 const sameSp = (a, b) => (a.tid && a.tid === b.tid || sameName(a.name, b.name)) && a.from === b.from;
-const hasMineSp = (s, pid) => !!pid && S.specials.some(x => x.who === pid && sameSp(x, s));
+const timesOf = x => Math.max(1, Math.min(5, tplOf(x)?.times || 1)); // ⭐ specials: how many times each person can do a 👥 one
+const mineSp = (s, pid) => S.specials.filter(x => x.who === pid && sameSp(x, s)).length;
+const hasMineSp = (s, pid) => !!pid && mineSp(s, pid) >= timesOf(s); // they have all theirs
 const openEachSp = s => S.specials.find(x => x !== s && !x.who && x.status === 'todo' && sameSp(x, s));
 const eachLeft = has => activePeople().filter(p => !has(p.id));
 // Grabbing a 👥 task gives you your own copy. The open one stays for the others until everyone has theirs.
@@ -1370,6 +1388,8 @@ function takeEachSp(s, pid, id) {
   return mine;
 }
 const eachTag = '<small class="muted" title="Each person can do it once"> · 👥 one each</small>';
+const eachTagSp = s => timesOf(s) > 1 ? `<small class="muted" title="Each person can do it ${timesOf(s)} times"> · 👥 up to ${timesOf(s)} each</small>` : eachTag;
+const allMine = (s, name) => timesOf(s) > 1 ? `${name} did it ${timesOf(s)} times already` : `${name} already has this one`;
 const pickRoom = (k, pid) => S.settings.cap - autoLoad(k, pid) - sum((S.days[k]?.tasks || []).filter(t => t.who === pid && t.src === 'list'), t => t.pts);
 const specialTasks = () => S.tasks.filter(t => isSpecialMode(t.mode));
 const challengeTasks = () => S.tasks.filter(t => t.mode === 'challenge');
@@ -2168,7 +2188,7 @@ function applyEvent(ev) {
     case 'spClaim': {
       const s = findSpecial(ev.sid); if (!s) return nope('that special task is gone');
       if (s.who || s.status !== 'todo') return nope('someone grabbed it first');
-      if (isEach(s)) { if (hasMineSp(s, p.id)) return nope('they already have this one'); takeEachSp(s, p.id, 'e' + ev.id); log(p.id, `took on the special task “${s.name}”`, '⭐', at); return OK; }
+      if (isEach(s)) { if (hasMineSp(s, p.id)) return nope(timesOf(s) > 1 ? `they did it ${timesOf(s)} times already` : 'they already have this one'); takeEachSp(s, p.id, 'e' + ev.id); log(p.id, `took on the special task “${s.name}”`, '⭐', at); return OK; }
       s.who = p.id; log(p.id, `took on the special task “${s.name}”`, '⭐', at); return OK;
     }
     case 'spDone': { const s = findSpecial(ev.sid); if (s?.who === p.id && s.status === 'done') return OK; // already ticked
@@ -2634,19 +2654,20 @@ function specialRow(s, k, inCard = false) {
   const admin = isAdmin(), player = isPlayer(), p = s.who && person(s.who), mine = player && p?.id === me();
   const act = admin ? `data-act="toggleSpecial" data-id="${s.id}"` : mine && (s.status === 'todo' || s.review === 'pending') ? `data-act="pSpTick" data-id="${s.id}"` : 'disabled';
   const until = inCard && s.status !== 'done' ? ` <small class="muted">· until ${esc(fmtShort(s.to))}</small>` : '';
-  const each = !p && isEach(s), gotIt = each && player && hasMineSp(s, me());
+  const each = !p && isEach(s), gotIt = each && player && hasMineSp(s, me()), had = each && player && timesOf(s) > 1 ? mineSp(s, me()) : 0;
   return `<div class="task special s-${s.status}">
     ${p ? `<button class="check" ${act} aria-label="Mark done">${s.status === 'done' ? '✓' : ''}</button>` : ''}
-    <span class="tname">⭐ ${esc(s.name)}${each ? eachTag : ''}${p && !inCard ? whoTag(p) : ''}${until}${reviewTag(s)}</span>
+    <span class="tname">⭐ ${esc(s.name)}${each ? eachTagSp(s) : ''}${p && !inCard ? whoTag(p) : ''}${until}${reviewTag(s)}</span>
     <span class="pts">${s.pts}</span>
-    ${gotIt ? '<span class="small muted">✓ yours is on your list</span>' : !p && (admin || (player && canPlayDay(k))) ? `<button class="btn sm sage" data-act="${admin ? 'claimSpecial' : 'pSpClaim'}" data-id="${s.id}">🙋 Grab</button>` : ''}
+    ${gotIt ? `<span class="small muted">✓ ${timesOf(s) > 1 ? `you have your ${timesOf(s)}` : 'yours is on your list'}</span>` : !p && (admin || (player && canPlayDay(k))) ? `<button class="btn sm sage" data-act="${admin ? 'claimSpecial' : 'pSpClaim'}" data-id="${s.id}">🙋 Grab${had ? ` another (${had}/${timesOf(s)})` : ''}</button>` : ''}
     ${admin ? `<button class="icon sm" data-act="specialMenu" data-id="${s.id}" aria-label="Special task options">⋯</button>` : mine && s.status === 'todo' ? `<button class="icon sm" data-act="pSpMenu" data-id="${s.id}" aria-label="Let go">⋯</button>` : ''}</div>`;
 }
 function specialsSection(k) {
   const all = S.specials.filter(s => s.from <= k && s.to >= k), list = all.filter(s => !s.who), admin = isAdmin();
   const taken = all.filter(s => s.who && person(s.who));
-  const groups = [['week', 'This week'], ['month', 'This month']].map(([per, label]) => {
-    const g = list.filter(s => s.per === per).sort((a, b) => b.pts - a.pts);
+  const xmas = s => s.cat === 'Christmas';
+  const groups = [['🎄 Christmas', s => xmas(s)], ['This week', s => !xmas(s) && s.per === 'week'], ['This month', s => !xmas(s) && s.per === 'month']].map(([label, f]) => {
+    const g = list.filter(f).sort((a, b) => b.pts - a.pts);
     if (!g.length) return '';
     const to = g[0].to, days = Math.round((parseKey(to) - parseKey(k)) / 864e5) + 1;
     return `<div class="sub">${label} · ${g.length} left · until ${esc(fmtShort(to))} · ${days <= 1 ? '<b>last day!</b>' : `${days} days to go`}</div>${g.map(s => specialRow(s, k)).join('')}`;
@@ -3110,7 +3131,7 @@ function specialMenu(id) {
       <p class="small muted" style="margin:6px 0 0">To change it for good, edit it in ⚙️ Setup → Tasks.</p></details>
     <p class="small muted" style="margin-top:0">${s.pts} pts · ${s.per === 'month' ? 'this month' : 'this week'}, until ${esc(fmtShort(s.to))} · ${s.status === 'done' ? 'done' : s.who ? 'claimed' : 'up for grabs'}</p>
     <label class="f">Give it to</label>
-    <div class="chips wrap">${activePeople().map(p => `<button class="chip ${s.who === p.id ? 'on' : ''}" style="--pc:${esc(p.color)}" data-act="claimSpecialFor" data-id="${s.id}" data-p="${p.id}">${esc(p.emoji)} ${esc(p.name)}</button>`).join('')}
+    <div class="chips wrap">${activePeople().filter(p => s.who === p.id || !isEach(s) || !hasMineSp(s, p.id)).map(p => `<button class="chip ${s.who === p.id ? 'on' : ''}" style="--pc:${esc(p.color)}" data-act="claimSpecialFor" data-id="${s.id}" data-p="${p.id}">${esc(p.emoji)} ${esc(p.name)}</button>`).join('')}
       <button class="chip ${!s.who ? 'on' : ''}" data-act="claimSpecialFor" data-id="${s.id}" data-p="">🫳 Let go (up for grabs)</button></div>
     <p class="small muted">Specials are volunteered, so letting one go is always fine.</p>
     <div class="row gap wrap" style="margin-top:14px"><button class="btn danger" data-act="despawnSpecial" data-id="${s.id}">Take it down for now</button></div>`);
@@ -3291,7 +3312,8 @@ function tplModal(id, mode0) {
       <div class="chips wrap">${weekOrder().map(d => `<label class="chip daychip"><input type="checkbox" class="tp-day" value="${d}" ${(t.days || []).includes(d) ? 'checked' : ''}> ${WEEKDAYS[d]}</label>`).join('')}</div></div>
     <div id="tp-owner-wrap" ${routineMode(t.mode) ? '' : 'hidden'}><label class="f">Whose is it?</label>
       <select id="tp-owner"><option value="">🔁 Nobody: anyone can grab it each time</option>${activePeople().map(p => `<option value="${p.id}" ${dailyOwner(t) === p.id ? 'selected' : ''}>${esc(p.emoji)} ${esc(p.name)}: always on their list</option>`).join('')}</select></div>
-    <div id="tp-each-wrap" ${t.mode === 'challenge' ? 'hidden' : ''}><label class="row gap" style="margin-top:10px;align-items:flex-start"><input type="checkbox" id="tp-each" ${t.each ? 'checked' : ''}> <span class="small"><b>👥 One each:</b> everyone can do it once, and someone grabbing it doesn't take it away from the others. Once a day, or once a week or month for ⭐ specials. Good for things like “Organise your closet”.</span></label></div>
+    <div id="tp-each-wrap" ${t.mode === 'challenge' ? 'hidden' : ''}><label class="row gap" style="margin-top:10px;align-items:flex-start"><input type="checkbox" id="tp-each" ${t.each ? 'checked' : ''}> <span class="small"><b>👥 One each:</b> everyone can do it once, and someone grabbing it doesn't take it away from the others. Once a day, or once a week or month for ⭐ specials. Good for things like “Organise your closet”.</span></label>
+      <div class="row gap" style="margin-top:6px;align-items:center"><label class="small" for="tp-times">⭐ Specials: times each</label><input id="tp-times" type="number" min="1" max="5" value="${t.times || 1}" style="width:80px"></div></div>
     ${t.id ? '' : `<div id="tp-today-wrap" ${t.mode === 'draw' ? '' : 'hidden'}><label class="f">Put it on ${ui.date === todayKey() ? 'today\'s' : esc(fmtShort(ui.date)) + '\'s'} board too?</label>
       <select id="tp-today"><option value="no">No, just add it to the list</option><option value="open">🫧 Yes, up for grabs</option>${activePeople().map(p => `<option value="${p.id}">${esc(p.emoji)} Yes, for ${esc(p.name)}</option>`).join('')}</select></div>`}
     <p class="small muted">Points: 1 = a couple of minutes · 2 = about 10 min · 3 = 20–30 min · 4 = long or gross · 5 = the hardest everyday jobs · ⭐ ${SPECIAL_DEF}–${SPECIAL_MAX} = big weekly or monthly jobs (small ones can be less).</p>
@@ -3738,7 +3760,7 @@ const A = {
   },
   claimSpecialFor: d => {
     const s = findSpecial(d.id); if (!s) return;
-    if (isEach(s) && d.p && d.p !== s.who && hasMineSp(s, d.p)) return toast(`${person(d.p).name} already has this one`);
+    if (isEach(s) && d.p && d.p !== s.who && hasMineSp(s, d.p)) return toast(allMine(s, person(d.p).name));
     if (isEach(s) && d.p && !s.who) { takeEachSp(s, d.p, uid()); log(d.p, `took on the special task “${s.name}”`, '⭐'); closeModal(); save(); return; }
     if (isEach(s) && !d.p && s.who && openEachSp(s)) { if (s.status === 'done') setSpecialDone(s, false); S.specials = S.specials.filter(x => x !== s); closeModal(); save(); return; }
     if (s.status === 'done') { setSpecialDone(s, false); if (!S.specials.includes(s)) { closeModal(); save(); return toast('Its week or month is over, so it\'s cleared away'); } }
@@ -3852,6 +3874,7 @@ const A = {
     if (t) Object.assign(t, data); else { t = { id: uid(), ...data }; S.tasks.push(t); }
     const was = t.owner || null; if (owner) t.owner = owner; else delete t.owner;
     if (mode !== 'challenge' && $('#tp-each')?.checked) t.each = true; else delete t.each;
+    const times = clamp(int(val('tp-times'), 1), 1, 5); if (t.each && isSpecialMode(mode) && times > 1) t.times = times; else delete t.times;
     if (mode === 'weekdays') t.days = days; else delete t.days;
     const bd = val('tp-badge'); if (bd === 'none' || TOPICS[bd]) t.badge = bd; else delete t.badge;
     refreshInstances(t); if (was !== owner) moveDailyOwner(t, was); ensureRecurring();

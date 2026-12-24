@@ -32,6 +32,7 @@ body{margin:0;font-family:Nunito,ui-rounded,"SF Pro Rounded",system-ui,-apple-sy
   min-height:100vh;padding-bottom:calc(86px + env(safe-area-inset-bottom))}
 button{font:inherit;color:inherit;cursor:pointer}
 .top{position:sticky;top:0;z-index:20;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 16px;padding-top:calc(10px + env(safe-area-inset-top));background:rgba(253,247,244,.9);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-bottom:1.5px solid var(--line)}
+.shophint{display:block;width:100%;margin-top:10px;padding:8px 12px;border:1.5px dashed var(--line);border-radius:14px;background:transparent;color:var(--ink);font:inherit;font-size:.84rem;text-align:left;cursor:pointer}
 .brand{font-weight:900;font-size:1.25rem}.brand span{color:var(--c-violet-d)}
 .brand .deco{display:inline-block;font-size:1.05rem;margin-left:2px;animation:decoWiggle 1.6s ease-in-out 3}
 @keyframes decoWiggle{0%,100%{transform:rotate(0)}25%{transform:rotate(-12deg) scale(1.1)}75%{transform:rotate(12deg) scale(1.1)}}
@@ -546,6 +547,7 @@ const DEFAULT_REWARDS = [
   ["⏱️", "15 minutes of free time", 20, 4, "week", "7d", "time", 15],
   ["😴", "Power nap (15–20 minutes)", 20, 3, "week", "7d"],
   ["🍫", "A snack from the snack bag", 15, 2, "week", "7d"],
+  ["🍪", "Get yourself a brand new snack", 25, 2, "week", "7d"],
   ["🌅", "Go for a walk on your own (15 minutes)", 15, 3, "week", "7d"],
   ["🍵", "Try a fancy tea", 18, 1, "week", "7d"],
   ["⏱️", "30 minutes of free time", 30, 4, "week", "7d", "time", 30],
@@ -858,7 +860,7 @@ const mkReward = ([emoji, name, cost, stock, refill, expiry, kind = 'normal', mi
   ({ id: uid(), emoji, name, cost, stock, refill, expiry, kind, ...(mins ? { mins } : {}), ...(stock != null && !house ? { each: true } : {}), on: true, left: stock, period: null });
 function defaultState() {
   return {
-    v: 19, updatedAt: 0, settings: defaultSettings(), people: [],
+    v: 20, updatedAt: 0, settings: defaultSettings(), people: [],
     tasks: DECLUTTER.reduce((l, [cat, name]) => placeInRoom(l, { id: uid(), cat, name, pts: 2, mode: 'draw' }),
       DEFAULT_TASKS.map(([cat, name, pts, mode = 'draw', each]) => ({ id: uid(), cat, name, pts, mode, ...(each ? { each: true } : {}) }))),
     rewards: DEFAULT_REWARDS.map(mkReward),
@@ -896,7 +898,26 @@ function migrate(d) {
   if (v < 17) upgradeToV17(s);
   if (v < 18) upgradeToV18(s);
   if (v < 19) upgradeToV19(s);
+  if (v < 20) upgradeToV20(s);
   return s;
+}
+// v20: the birthdays again (they went when the game was set up anew on 20 Dec), Mini's too, unless one is set;
+// “Organise Mini's closet” (a 2-pt monthly special, like Danny's and K's) while Mini is in the house; and a new
+// reward next to the snack bag, “Get yourself a brand new snack”. Fixed ids, so every phone makes the same.
+const V20_BDAYS = { h: '03-29', danny: '01-30', k: '09-02', mini: '07-18' }, V20_SNACK = 'Get yourself a brand new snack';
+function upgradeToV20(s) {
+  const named = n => t => String(t.name).trim().toLowerCase() === n.toLowerCase();
+  for (const p of s.people) { const b = V20_BDAYS[String(p.name).trim().toLowerCase()]; if (b && !p.bday) p.bday = b; }
+  if (s.people.some(p => p.active !== false && String(p.name).trim().toLowerCase() === 'mini') && !s.tasks.some(named("Organise Mini's closet"))) {
+    const i = s.tasks.findIndex(named("Organise K's closet")), old = s.tasks[i];
+    s.tasks.splice(i >= 0 ? i + 1 : s.tasks.length, 0, { id: 'v20closet5', cat: old?.cat || 'Bedroom', name: "Organise Mini's closet", pts: 2, mode: old?.mode || 'month' });
+  }
+  const a = DEFAULT_REWARDS.find(x => x[1] === V20_SNACK);
+  if (a && !s.rewards.some(r => r.name === V20_SNACK)) {
+    const i = s.rewards.findIndex(r => r.name === 'A snack from the snack bag');
+    s.rewards.splice(i >= 0 ? i + 1 : s.rewards.length, 0, { ...mkReward(a), id: 'v20snack' });
+  }
+  s.v = 20;
 }
 // v19: points from ✨ Give points count for the day they were given (the Board's points, “+N today”, the recap,
 // the house goal), though not as a task or for badges. The ones given before are found in the activity log.
@@ -2531,7 +2552,15 @@ function personDayCard(p, day, k) {
     ${sps.length ? `<div class="sub">⭐ Special tasks</div>${sps.map(s => specialRow(s, k, true)).join('')}` : ''}
     ${you && canPlayDay(k) ? pickButton(k, p) : ''}
     ${waiting ? `<p class="small muted" style="margin:6px 0 0">⏳ ${plural(waiting, 'tick')} waiting for the game master's check · +${waitPts} pts once approved</p>` : ''}
+    ${you || (isAdmin() && p.gm) ? shopHint(p, k) : ''}
   </section>`;
+}
+// 🛍️ On your own card: what the shop has for you right now (the same rules as buying).
+const canGet = p => S.rewards.filter(r => r.on !== false && stockLeft(r, p.id) > 0 && p.points >= r.cost);
+function shopHint(p, k) {
+  if (k !== todayKey() || !gateInfo(p.id).ok) return '';
+  const n = canGet(p).length;
+  return n ? `<button class="shophint" data-act="tab" data-tab="shop">🛍️ <b>${p.points} pts</b>: enough for ${plural(n, 'reward')} in the shop. Treat yourself ✨</button>` : '';
 }
 function pickButton(k, p) {
   const room = pickRoom(k, p.id), none = !hasCardTasks(k, p.id);
@@ -2618,7 +2647,9 @@ function specialsSection(k) {
   const taken = all.filter(s => s.who && person(s.who));
   const groups = [['week', 'This week'], ['month', 'This month']].map(([per, label]) => {
     const g = list.filter(s => s.per === per).sort((a, b) => b.pts - a.pts);
-    return g.length ? `<div class="sub">${label} · until ${esc(fmtShort(g[0].to))}</div>${g.map(s => specialRow(s, k)).join('')}` : '';
+    if (!g.length) return '';
+    const to = g[0].to, days = Math.round((parseKey(to) - parseKey(k)) / 864e5) + 1;
+    return `<div class="sub">${label} · ${g.length} left · until ${esc(fmtShort(to))} · ${days <= 1 ? '<b>last day!</b>' : `${days} days to go`}</div>${g.map(s => specialRow(s, k)).join('')}`;
   }).join('');
   const day = S.settings.weekStart === 1 ? 'Monday' : 'Sunday';
   return `<section class="card specials"><div class="row between gap"><h3 style="margin:0">⭐ Special tasks <small>big weekly & monthly jobs · anyone can grab</small></h3>${admin ? '<button class="btn sm lav" data-act="spawnSpecial">＋ Add</button>' : ''}</div>

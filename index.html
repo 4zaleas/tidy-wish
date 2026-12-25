@@ -503,18 +503,18 @@ const byRoom = list => Object.entries(groupBy(list, t => t.cat || 'Other')).sort
 const DEFAULT_TASKS = [
   ['Kitchen', 'Wash all the dishes', 5], ['Kitchen', 'Cook dinner', 3], ['Kitchen', 'Cook lunch', 3], ['Kitchen', 'Make breakfast', 2], ['Kitchen', 'Mop the kitchen floor', 3],
   ['Kitchen', 'Wipe the counters & stove', 2], ['Kitchen', 'Clean the microwave', 2], ['Kitchen', 'Throw out expired food (fridge & pantry)', 2],
-  ['Kitchen', 'Sweep the kitchen floor', 1], ['Kitchen', 'Put away the clean dishes', 1], ['Kitchen', 'Take out the trash & recycling', 1, 'daily', true],
-  ['Dining room', 'Mop the dining room floor', 2], ['Dining room', 'Vacuum the dining room', 1], ['Dining room', 'Wipe the dining table', 1], ['Dining room', 'Dust the dining room', 1],
-  ['Living room', 'Mop the living room floor', 3], ['Living room', 'Tidy the living room', 2], ['Living room', 'Vacuum the living room', 2],
+  ['Kitchen', 'Sweep the kitchen floor', 1], ['Kitchen', 'Vacuum the kitchen floor', 1], ['Kitchen', 'Put away the clean dishes', 1], ['Kitchen', 'Take out the trash & recycling', 1, 'daily', true],
+  ['Dining room', 'Mop the dining room floor', 2], ['Dining room', 'Vacuum the dining room', 1], ['Dining room', 'Sweep the dining room', 1], ['Dining room', 'Wipe the dining table', 1], ['Dining room', 'Dust the dining room', 1],
+  ['Living room', 'Mop the living room floor', 3], ['Living room', 'Tidy the living room', 2], ['Living room', 'Vacuum the living room', 2], ['Living room', 'Sweep the living room', 1],
   ['Living room', 'Dust the living room', 2], ['Living room', 'Tidy up the cables (TV & sofa)', 2],
-  ['Bedroom', 'Change the bed sheets', 2], ['Bedroom', 'Mop the bedroom floor', 2], ['Bedroom', 'Vacuum the bedroom (and under the bed)', 2],
+  ['Bedroom', 'Change the bed sheets', 2], ['Bedroom', 'Mop the bedroom floor', 2], ['Bedroom', 'Vacuum the bedroom (and under the bed)', 2], ['Bedroom', 'Sweep the bedroom', 1],
   ['Bedroom', 'Dust the bedroom', 1], ['Bedroom', 'Tidy up the cables (bedroom)', 1],
-  ['Study room', 'Mop the study floor', 2], ['Study room', 'Tidy up the cables (desk & computer)', 2], ['Study room', 'Vacuum the study', 1], ['Study room', 'Dust the study', 1],
-  ['Library', 'Dust the bookshelves', 3], ['Library', 'Mop the library floor', 2], ['Library', 'Vacuum the library', 1],
+  ['Study room', 'Mop the study floor', 2], ['Study room', 'Tidy up the cables (desk & computer)', 2], ['Study room', 'Vacuum the study', 1], ['Study room', 'Sweep the study', 1], ['Study room', 'Dust the study', 1],
+  ['Library', 'Dust the bookshelves', 3], ['Library', 'Mop the library floor', 2], ['Library', 'Vacuum the library', 1], ['Library', 'Sweep the library', 1],
   ['Bathroom', 'Clean the tub', 4], ['Bathroom', 'Clean the shower (walls & screen)', 4], ['Bathroom', 'Clean the toilet', 3],
-  ['Bathroom', 'Clean the bathroom sink', 2], ['Bathroom', 'Mop the bathroom floor', 2], ['Bathroom', 'Descale the shower head', 2],
+  ['Bathroom', 'Clean the bathroom sink', 2], ['Bathroom', 'Mop the bathroom floor', 2], ['Bathroom', 'Descale the shower head', 2], ['Bathroom', 'Sweep the bathroom floor', 1], ['Bathroom', 'Vacuum the bathroom floor', 1],
   ['Bathroom', 'Throw out expired products (bathroom)', 1], ['Bathroom', 'Clean the bathroom mirror', 1],
-  ['Hallway', 'Mop the hallway floor', 2], ['Hallway', 'Vacuum or sweep the hallway', 1], ['Hallway', 'Tidy the shoes & coats', 1],
+  ['Hallway', 'Mop the hallway floor', 2], ['Hallway', 'Vacuum the hallway', 1], ['Hallway', 'Sweep the hallway', 1], ['Hallway', 'Tidy the shoes & coats', 1],
   ['Laundry', 'Laundry: wash & hang one load', 3], ['Laundry', 'Iron clothes (one load)', 3], ['Laundry', 'Fold & put away one load', 2],
   ['Laundry', 'Get rid of dust & hair on washed clothes', 2], ['Cats', 'Clean cat hair off surfaces', 1],
   ['Errands', 'Big weekly grocery shop', 5], ['Errands', 'Quick grocery run', 3],
@@ -525,7 +525,7 @@ const DEFAULT_TASKS = [
   ['Inventory', 'Check the laundry supplies', 2],
   ['Challenges', 'Exercise for one hour', 1, 'challenge'], ['Challenges', 'Drink 2.5 L of water', 1, 'challenge'],
   ['Challenges', 'Stretch or do yoga for 15 minutes', 1, 'challenge'], ['Challenges', 'Walk 8,000 steps', 1, 'challenge'],
-  ['Kitchen', 'Clear out & clean the fridge', 6, 'week'], ['Cats', 'Full litter change & scrub the boxes', 6, 'week'],
+  ['Kitchen', 'Clear out & clean the fridge', 6, 'week'], ['Cats', 'Full litter change & scrub the boxes', 6, 'week'], ['Cats', 'Remove ALL the cat hair from a room', 5, 'week', true, 2],
   ['Kitchen', 'Deep clean the oven', 8, 'month'], ['Whole house', 'Clean all the windows of the house', 8, 'month'],
   ['Kitchen', 'Clean the extractor hood & filter', 7, 'month'], ['Bathroom', 'Deep clean the bathroom (tiles & grout)', 7, 'month'],
   ['Kitchen', 'Clean behind & under the appliances', 7, 'month'], ['Kitchen', 'Wipe all kitchen cabinets, inside & out', 6, 'month'],
@@ -642,6 +642,8 @@ const DEFAULT_REWARDS = [
   ["🩺", "Make someone go to the doctor!", 40, 1, "week", "7d"],
   ["🏢", "Make someone go to the office", 60, 1, "week", "7d"],
   ["👗", "Make someone dress up today", 35, 1, "week", "7d"],
+  ["💧", "Make someone drink 1.5 L of water today", 25, 2, "week", "7d"],
+  ["🥦", "Healthy day: make someone eat healthy all day (not on a holiday or birthday)", 50, 1, "week", "7d"],
   ["🎲", "Play dice games together (you pick the game)", 30, 2, "week", "7d"],
   ["🃏", "Play card games together (you pick the game)", 30, 2, "week", "7d"],
   ["🥗", "Order healthy takeout, just for you (poke, salad, sushi…)", 70, 2, "month", "14d"],
@@ -860,9 +862,9 @@ const mkReward = ([emoji, name, cost, stock, refill, expiry, kind = 'normal', mi
   ({ id: uid(), emoji, name, cost, stock, refill, expiry, kind, ...(mins ? { mins } : {}), ...(stock != null && !house ? { each: true } : {}), on: true, left: stock, period: null });
 function defaultState() {
   return {
-    v: 21, updatedAt: 0, settings: defaultSettings(), people: [],
+    v: 22, updatedAt: 0, settings: defaultSettings(), people: [],
     tasks: DECLUTTER.reduce((l, [cat, name]) => placeInRoom(l, { id: uid(), cat, name, pts: 2, mode: 'draw' }),
-      DEFAULT_TASKS.map(([cat, name, pts, mode = 'draw', each]) => ({ id: uid(), cat, name, pts, mode, ...(each ? { each: true } : {}) }))),
+      DEFAULT_TASKS.map(([cat, name, pts, mode = 'draw', each, times]) => ({ id: uid(), cat, name, pts, mode, ...(each ? { each: true } : {}), ...(times ? { times } : {}) }))),
     rewards: DEFAULT_REWARDS.map(mkReward),
     days: {}, specials: [], spawnLog: {}, drawPicks: [], requests: [], processed: [], items: [], log: [], goal: null, goalsDone: [],
   };
@@ -900,7 +902,45 @@ function migrate(d) {
   if (v < 19) upgradeToV19(s);
   if (v < 20) upgradeToV20(s);
   if (v < 21) upgradeToV21(s);
+  if (v < 22) upgradeToV22(s);
   return s;
+}
+// v22: 🪣 sweeping, vacuuming and mopping are separate tasks in every room (the new ones 1 pt each, in the draw if
+// that room's floors are), “Vacuum or sweep the hallway” is “Vacuum the hallway”, 😸 Remove ALL the cat hair from a
+// room is a weekly ⭐ special (5, 👥 up to 2 each), and two rewards: 💧 1.5 L of water (25) and 🥦 a healthy day (50).
+const V22_FLOORS = [['v22floor1', 'Kitchen', 'Vacuum the kitchen floor'], ['v22floor2', 'Dining room', 'Sweep the dining room'],
+  ['v22floor3', 'Living room', 'Sweep the living room'], ['v22floor4', 'Bedroom', 'Sweep the bedroom'], ['v22floor5', 'Study room', 'Sweep the study'],
+  ['v22floor6', 'Library', 'Sweep the library'], ['v22floor7', 'Bathroom', 'Sweep the bathroom floor'], ['v22floor8', 'Bathroom', 'Vacuum the bathroom floor'],
+  ['v22floor9', 'Hallway', 'Sweep the hallway']];
+const V22_HALL = ['Vacuum or sweep the hallway', 'Vacuum the hallway'], V22_CATHAIR = 'Remove ALL the cat hair from a room';
+const V22_REWARDS = [['v22water', 'Make someone drink 1.5 L of water today'], ['v22healthy', 'Healthy day: make someone eat healthy all day (not on a holiday or birthday)']];
+function upgradeToV22(s) {
+  const low = n => String(n).trim().toLowerCase(), named = n => t => low(t.name) === low(n), floor = t => /\bmop|vacuum|sweep|hoover/i.test(t.name);
+  const hall = s.tasks.find(named(V22_HALL[0]));
+  if (hall && !s.tasks.some(named(V22_HALL[1]))) {
+    hall.name = V22_HALL[1];
+    const today = todayKey(); // the open copies from today on get the new name too; done ones keep theirs
+    for (const [k, day] of Object.entries(s.days)) if (k >= today) for (const t of day.tasks) if (t.status === 'todo' && low(t.name) === low(V22_HALL[0])) t.name = V22_HALL[1];
+  }
+  const picks = new Set(s.drawPicks || []);
+  for (const [id, cat, name] of V22_FLOORS) {
+    if (s.tasks.some(named(name))) continue;
+    const room = s.tasks.map((t, i) => [t, i]).filter(([t]) => t.cat === cat && (t.mode || 'draw') === 'draw' && floor(t));
+    const t = { id, cat, name, pts: 1, mode: 'draw' };
+    if (room.length) s.tasks.splice(room[room.length - 1][1] + 1, 0, t); else placeInRoom(s.tasks, t);
+    if (room.some(([x]) => picks.has(x.id))) s.drawPicks.push(id); // in the draw like the room's other floors
+  }
+  if (!s.tasks.some(named(V22_CATHAIR))) {
+    const t = { id: 'v22cathair', cat: 'Cats', name: V22_CATHAIR, pts: 5, mode: 'week', each: true, times: 2 }, i = s.tasks.findIndex(named('Full litter change & scrub the boxes'));
+    if (i >= 0) s.tasks.splice(i + 1, 0, t); else placeInRoom(s.tasks, t);
+  }
+  let at = s.rewards.findIndex(r => r.name === 'Make someone dress up today');
+  for (const [id, name] of V22_REWARDS) {
+    const a = DEFAULT_REWARDS.find(x => x[1] === name);
+    if (!a || s.rewards.some(r => low(r.name) === low(name))) continue;
+    at = at >= 0 ? at + 1 : s.rewards.length; s.rewards.splice(at, 0, { ...mkReward(a), id });
+  }
+  s.v = 22;
 }
 // v21: 🎄 Christmas tasks, ⭐ specials anyone can grab. “Get dressed up” is 👥 one each, “Clean up after cooking” up
 // to 3 each. They're put up for Christmas week now; any other year, put them up from Today → Special tasks → ＋ Add.

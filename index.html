@@ -181,6 +181,19 @@ details.grp>summary{font-size:.98rem}
 .badge small{font-size:.7rem;color:var(--muted);display:block;line-height:1.25}
 .badge .be{font-size:1.6rem;flex:none}
 .badge .bprog{font-weight:800;margin-top:2px}
+.bgot{display:flex;flex-wrap:wrap;gap:2px;margin:6px 0 4px}
+.bmini{border:0;background:none;font-size:1.45rem;line-height:1;padding:4px;border-radius:10px;cursor:pointer}
+.bmini:active{background:#fbf6fb}
+details.allb{margin-top:12px}
+details.allb>summary{padding:4px 0}
+details.allb .badges{margin-top:8px}
+details.tier{border-top:1px dashed var(--line);padding:6px 0 4px;margin-top:8px}
+details.tier:first-of-type{border-top:0}
+details.tier>summary{display:flex;align-items:center;gap:8px}
+details.tier>summary .tier-head{margin:0}
+details.tier .tsum{display:block;font-size:.8rem;font-weight:700;color:var(--muted);margin:3px 0 2px 2px}
+details.tier>summary::after{flex:none}
+details.spfold>summary.sub{cursor:pointer}
 .bbar{display:block;height:5px;border-radius:9px;background:var(--line);overflow:hidden;margin-top:2px}
 .bbar i{display:block;height:100%;background:var(--pink-d)}
 .logl div{padding:6px 0;border-top:1px dashed var(--line);font-size:.85rem}
@@ -1512,7 +1525,7 @@ function loadLocal() {
 }
 function writeLocal() { try { store.setItem(getMode() === 'test' ? LS_TEST : LS_KEY, JSON.stringify(S)); } catch (e) { toast('Could not save on this device: ' + e.message); } }
 
-const ui = { tab: 'today', date: todayKey(), person: me(), board: 'week', badgeP: null, draw: null, setupOpen: {} };
+const ui = { tab: 'today', date: todayKey(), person: me(), board: 'week', badgeP: null, draw: null, setupOpen: {}, fold: {}, logN: 10 };
 
 /* ---------- state helpers ---------- */
 const activePeople = () => S.people.filter(p => p.active !== false);
@@ -2869,7 +2882,7 @@ const whoTag = p => ` <span class="who" style="--pc:${esc(p.color)}">${esc(p.emo
 function dailySection(k, day) {
   const list = day.tasks.filter(t => t.src === 'daily'), admin = isAdmin(), player = isPlayer() && canPlayDay(k);
   if (!list.length && !S.tasks.some(t => routineMode(t.mode))) return '';
-  const free = list.filter(t => !t.who), taken = list.filter(t => t.who && person(t.who));
+  const free = list.filter(t => !t.who);
   const row = t => {
     const args = `data-k="${k}" data-id="${t.id}"`, each = isEach(t), gotIt = each && player && hasMine(k, t, me());
     return `<div class="task s-${t.status}">
@@ -2878,10 +2891,8 @@ function dailySection(k, day) {
       ${gotIt ? '<span class="small muted">✓ yours is on your list</span>' : admin || player ? `<button class="btn sm sage" data-act="${admin ? 'claimTask' : 'pClaim'}" ${args}>🙋 Grab</button>` : ''}
       ${admin ? `<button class="icon sm" data-act="taskMenu" ${args} aria-label="Task options">⋯</button>` : ''}</div>`;
   };
-  const mark = t => t.status === 'done' ? (t.review === 'pending' ? ' ⏳' : ' ✓') : '';
   return `<section class="card"><h3>🔁 Every day <small>not in the lottery · grab one and it goes on your list</small></h3>
     ${free.map(row).join('') || `<p class="muted small">${list.length ? 'All grabbed! 🎉' : admin ? 'They show up here each day.' : 'Nothing yet today.'}</p>`}
-    ${taken.length ? `<p class="small" style="margin:10px 0 0">🙋 Grabbed: ${taken.map(t => `${esc(t.name)} <span class="muted">(${esc(person(t.who).emoji)} ${esc(person(t.who).name)}${mark(t)})</span>`).join(' · ')}</p>` : ''}
   </section>`;
 }
 // Personal challenges: anyone can tick them for themselves, every day. Tiny points, just for the habit.
@@ -2923,12 +2934,13 @@ function specialsSection(k) {
     const g = list.filter(f).sort((a, b) => b.pts - a.pts);
     if (!g.length) return '';
     const to = g[0].to, days = Math.round((parseKey(to) - parseKey(k)) / 864e5) + 1;
-    return `<div class="sub">${label} · ${g.length} left · until ${esc(fmtShort(to))} · ${days <= 1 ? '<b>last day!</b>' : `${days} days to go`}</div>${g.map(s => specialRow(s, k)).join('')}`;
+    const head = `${label} · ${g.length} left · until ${esc(fmtShort(to))} · ${days <= 1 ? '<b>last day!</b>' : `${days} days to go`}`;
+    if (label === 'This month' && g.length > 3) return `<details class="spfold" data-fold="month" ${ui.fold.month ? 'open' : ''}><summary class="sub">${head}</summary>${g.map(s => specialRow(s, k)).join('')}</details>`;
+    return `<div class="sub">${head}</div>${g.map(s => specialRow(s, k)).join('')}`;
   }).join('');
   const day = S.settings.weekStart === 1 ? 'Monday' : 'Sunday';
   return `<section class="card specials"><div class="row between gap"><h3 style="margin:0">⭐ Special tasks <small>big weekly & monthly jobs · anyone can grab</small></h3>${admin ? '<button class="btn sm lav" data-act="spawnSpecial">＋ Add</button>' : ''}</div>
     ${groups || `<p class="muted small">${taken.length ? 'All grabbed! 🎉' : 'No special tasks right now.'}${admin && !taken.length ? ' Tap ＋ Add to put one up.' : ''}</p>`}
-    ${taken.length ? `<p class="small" style="margin:10px 0 0">🙋 Grabbed: ${taken.map(s => `${esc(s.name)} <span class="muted">(${esc(person(s.who).emoji)} ${esc(person(s.who).name)}${s.status === 'done' ? (s.review === 'pending' ? ' ⏳' : ' ✓') : ''})</span>`).join(' · ')}</p>` : ''}
     <p class="small muted" style="margin:8px 0 0">Worth up to ${SPECIAL_MAX} pts, on top of the daily ${S.settings.cap}. Grab one and it goes on your own list. Weekly ones come back every ${day}, monthly ones on the 1st. Unfinished ones vanish when their week or month ends.</p></section>`;
 }
 // Tasks housemates ticked on their phones, waiting for the game master to check.
@@ -2975,17 +2987,23 @@ function viewShop() {
   const itemCard = i => `<div class="item tier-${i.tier}"><div class="ie">${esc(i.emoji)}</div><b>${esc(i.name)}</b>
      <div class="meta">${i.exp ? 'use by ' + esc(fmtShort(i.exp)) : 'no expiry'}${i.kind === 'swappass' ? ' · use it from a task\'s ⋯ menu' : ''}${itemPicks(i) ? ' · 👉 you pick who' : ''}</div>
      ${mine ? `<div class="acts"><button class="btn sm sage" data-act="useItem" data-id="${i.id}">Use ✓</button>${admin && i.src === 'shop' ? `<button class="btn sm" data-act="refundItem" data-id="${i.id}">↩ Refund</button>` : ''}</div>` : ''}</div>`;
+  // Each price level folds into one line (how many, the price range, how many you can buy now); tap it to open.
+  // Rewards you've used up for now go to the bottom of their level.
   const shop = TIER_ORDER.map(tier => {
-    const list = S.rewards.filter(r => r.on !== false && tierOf(r.cost) === tier).sort((a, b) => a.cost - b.cost);
+    const list = S.rewards.filter(r => r.on !== false && tierOf(r.cost) === tier).map(r => ({ r, left: stockLeft(r, p.id) }))
+      .sort((a, b) => (a.left <= 0) - (b.left <= 0) || a.r.cost - b.r.cost);
     if (!list.length) return '';
-    return `<div class="sub tier-head t-${tier}">${TIERS[tier].stars} ${TIERS[tier].label}</div>` + list.map(r => {
-      const left = stockLeft(r, p.id), short = r.cost - p.points, can = g.ok && left > 0 && short <= 0;
+    const lo = Math.min(...list.map(x => x.r.cost)), hi = Math.max(...list.map(x => x.r.cost));
+    const canN = g.ok ? list.filter(x => x.left > 0 && x.r.cost <= p.points).length : 0, you = youOr(p) === 'you';
+    const sum = `${plural(list.length, 'reward')} · ${lo === hi ? lo : `${lo}–${hi}`} pts${canN ? ` · ${you ? `${canN} you can buy` : `${esc(p.name)} can buy ${canN}`}` : ''}`;
+    return `<details class="tier" data-fold="tier-${tier}" ${ui.fold['tier-' + tier] ? 'open' : ''}><summary><span class="grow"><span class="sub tier-head t-${tier}">${TIERS[tier].stars} ${TIERS[tier].label}</span><small class="tsum">${sum}</small></span></summary>` + list.map(({ r, left }) => {
+      const short = r.cost - p.points, can = g.ok && left > 0 && short <= 0;
       const when = r.refill === 'week' ? ' this week' : r.refill === 'month' ? ' this month' : '';
       const out = r.each ? `${youOr(p) === 'you' ? 'You' : p.name} had ${r.stock === 1 ? 'one' : 'all ' + r.stock}${when}` : 'Sold out';
       const note = left <= 0 ? `${out}${r.refill !== 'none' ? ` · back ${r.refill === 'week' ? 'next week' : 'next month'}` : ''}` : `${stockText(r, p)}${short > 0 ? ` · ${short} more pts needed` : ''}`;
       return `<div class="shoprow ${left <= 0 ? 'off' : ''}"><span class="e">${esc(r.emoji)}</span><span class="grow"><b class="small">${esc(r.name)}</b><br><span class="muted small">${esc(note)}</span></span>
         ${priceTag(r.cost)}${mine ? `<button class="btn sm pink" data-act="buy" data-id="${r.id}" ${can ? '' : 'disabled'}>Buy</button>` : ''}</div>`;
-    }).join('');
+    }).join('') + '</details>';
   }).join('');
   return `${personChips(p.id, 'selPerson', true)}
   <section class="card wallet"><div class="row gap">${avatar(p)}<div class="grow"><b>${esc(p.name)}</b><div class="small muted">Points to spend</div></div><div class="bal">${p.points}<small>pts</small></div></div>
@@ -2993,7 +3011,7 @@ function viewShop() {
   ${ready.length || past.length ? `<section class="card"><h3>🎒 Ready to use <small>${ready.length}</small></h3>
     ${ready.length ? `<div class="items">${ready.map(itemCard).join('')}</div>` : '<p class="muted small">Nothing waiting to be used.</p>'}
     ${past.length ? `<details style="margin-top:10px"><summary class="small">History</summary>${past.map(i => `<div class="lrow"><span class="e">${esc(i.emoji)}</span><span class="grow small">${esc(i.name)} <span class="muted">· ${statusLabel(i)}${i.for && person(i.for) ? ` 👉 ${esc(person(i.for).name)}` : ''}</span></span></div>`).join('')}</details>` : ''}</section>` : ''}
-  <section class="card"><h3>🛍️ Reward shop</h3>${shop || '<p class="muted small">No rewards yet.</p>'}
+  <section class="card"><h3>🛍️ Reward shop <small>tap a price level to open it</small></h3>${shop || '<p class="muted small">No rewards yet.</p>'}
     ${admin ? '<button class="btn sky" data-act="editReward" data-id="" style="margin-top:12px">＋ Add a reward</button>' : ''}</section>`;
 }
 
@@ -3016,7 +3034,7 @@ function viewBoard() {
       <div class="big">${r.s.done}<small>tasks</small></div><div class="big">${r.s.pts}<small>pts</small></div>
       ${ui.board !== 'today' ? `<div class="big">${r.s.good}<small>good days</small></div>` : ''}</div>`;
   }).join('');
-  const bp = activePeople().find(p => p.id === ui.badgeP) || activePeople()[0];
+  const bp = activePeople().find(p => p.id === (ui.badgeP || me())) || activePeople()[0]; // your own, to start with
   const bs = bstats[bp.id];
   const badgeGrid = BADGES.map(b => {
     const on = b.t(bs);
@@ -3026,6 +3044,16 @@ function viewBoard() {
     const prog = have !== null ? `<small class="bprog">${have}/${b.need}</small><span class="bbar"><i style="width:${Math.round(have / b.need * 100)}%"></i></span>` : '';
     return `<div class="badge ${on ? '' : 'off'}"><span class="be">${b.e}</span><span class="grow"><b>${esc(name)}</b><small>${esc(b.d)}</small>${prog}</span></div>`;
   }).join('') + (bp.badges || []).map(b => `<div class="badge"><span class="be">${esc(b.e)}</span><span><b>${esc(b.n)}</b><small>Special badge · ${esc(fmtShort(dkey(new Date(b.at))))}</small></span></div>`).join('');
+  // the short version: what they have (tap one for its name), and the 3 they're closest to
+  const got = BADGES.map((b, i) => [b, i]).filter(([b]) => b.t(bs)), gotSp = bp.badges || [];
+  const near = BADGES.filter(b => !b.t(bs) && b.need >= 3).map(b => ({ b, have: Math.max(0, Math.min(b.need - 1, Math.floor(+b.v(bs) || 0))) }))
+    .filter(x => x.have > 0).sort((a, b) => b.have / b.b.need - a.have / a.b.need || a.b.need - b.b.need).slice(0, 3);
+  const nearTile = ({ b, have }) => `<div class="badge"><span class="be">${b.e}</span><span class="grow"><b>${esc(b.n)}</b><small>${esc(b.d)}</small><small class="bprog">${have}/${b.need}</small><span class="bbar"><i style="width:${Math.round(have / b.need * 100)}%"></i></span></span></div>`;
+  const badgeCard = `<section class="card"><h3>🏅 Badges <small>${youOr(bp) === 'you' ? 'you have' : esc(bp.name) + ' has'} ${got.length + gotSp.length} of ${BADGES.length + gotSp.length}</small></h3>${personChips(bp.id, 'badgeP')}
+    <div class="bgot">${got.map(([b, i]) => `<button class="bmini" data-act="badgeInfo" data-p="${bp.id}" data-i="${i}" aria-label="${esc(b.n)}">${b.e}</button>`).concat(gotSp.map((b, i) => `<button class="bmini" data-act="badgeInfo" data-p="${bp.id}" data-s="${i}" aria-label="${esc(b.n)}">${esc(b.e)}</button>`)).join('') || `<span class="muted small">No badges yet.${near.length ? ' These are the closest:' : ''}</span>`}</div>
+    ${got.length + gotSp.length ? '<p class="small muted" style="margin:0 0 4px">Tap one to see what it\'s for.</p>' : ''}
+    ${near.length ? `<div class="sub">Almost there</div><div class="badges">${near.map(nearTile).join('')}</div>` : ''}
+    <details class="allb" data-fold="badges" ${ui.fold.badges ? 'open' : ''}><summary class="small">All badges</summary><div class="badges">${badgeGrid}</div></details></section>`;
   return `
   <div class="seg">${[['today', 'Today'], ['week', 'This week'], ['last', 'Last week'], ['all', 'All time']].map(([k, l]) => `<button class="${ui.board === k ? 'on' : ''}" data-act="board" data-v="${k}">${l}</button>`).join('')}</div>
   <section class="card"><h3>🏆 Leaderboard <small>${label}</small></h3>${rows}</section>
@@ -3033,8 +3061,9 @@ function viewBoard() {
   ${mvps.length ? `<section class="card"><h3>👑 Hall of fame <small>weekly MVPs</small></h3>${mvps.slice(0, 8).map(m => `<div class="lrow"><span class="e">👑</span><span class="grow"><b>${m.pids.map(id => esc(person(id)?.name || '?')).join(' & ')}</b> <span class="muted small">· ${plural(m.done, 'task')}</span></span><span class="small muted">week of ${esc(fmtShort(m.week))}</span></div>`).join('')}</section>` : ''}
   ${(S.seasons || []).length ? `<section class="card"><h3>📚 Past seasons</h3>${S.seasons.slice(0, 8).map(x => `<div class="lrow"><span class="e">🏆</span><span class="grow"><b>Season ${x.n}</b> <span class="muted small">· ${esc(fmtShort(x.from))} – ${esc(fmtShort(x.to))}</span>
     <span class="small" style="display:block">${x.top.map((t, i) => `${['🥇', '🥈', '🥉'][i]} ${esc(person(t.pid)?.name || t.name)} <span class="muted">${plural(t.done, 'task')} · ${plural(t.badges, 'badge')}</span>`).join('<br>')}</span></span></div>`).join('')}</section>` : ''}
-  <section class="card"><h3>🏅 Badges</h3>${personChips(bp.id, 'badgeP')}<div class="badges">${badgeGrid}</div></section>
-  <section class="card"><h3>📜 Recent activity</h3><div class="logl">${S.log.slice(0, 30).map(l => `<div>${esc(l.icon)} ${l.pid ? `<b>${esc(person(l.pid)?.name || '?')}</b> ` : ''}${esc(l.text)} <span class="muted small">· ${ago(l.t)}</span></div>`).join('') || '<p class="muted small">Nothing yet.</p>'}</div></section>`;
+  ${badgeCard}
+  <section class="card"><h3>📜 Recent activity <small>who did and grabbed what</small></h3><div class="logl">${S.log.slice(0, ui.logN).map(l => `<div>${esc(l.icon)} ${l.pid ? `<b>${esc(person(l.pid)?.name || '?')}</b> ` : ''}${esc(l.text)} <span class="muted small">· ${ago(l.t)}</span></div>`).join('') || '<p class="muted small">Nothing yet.</p>'}</div>
+    ${S.log.length > ui.logN ? `<button class="btn sm" data-act="logMore" style="margin-top:10px">Show more <small class="muted">(${S.log.length - ui.logN} older)</small></button>` : ''}</section>`;
 }
 
 function viewSetup() {
@@ -3712,6 +3741,10 @@ const A = {
   ptsWhere: d => pointsModal(d.id),
   selPerson: d => { ui.person = d.id; render(); },
   badgeP: d => { ui.badgeP = d.id; render(); },
+  badgeInfo: d => { const p = person(d.p), sp = d.s != null, b = sp ? p?.badges?.[+d.s] : BADGES[+d.i]; if (!p || !b) return;
+    const top = !sp && b.n === 'Specialist' ? badgeStats(p.id, weeklyMVPs()).topTask : '';
+    toast(`${b.e} ${b.n}${top ? ': ' + top : ''} · ${sp ? `special badge, ${fmtShort(dkey(new Date(b.at)))}` : b.d}`); },
+  logMore: () => { ui.logN += 40; render(); },
   board: d => { ui.board = d.v; render(); },
   day: d => { ui.date = addDays(ui.date, int(d.d)); if (ensureRecurring()) save(); else render(); },
   dayToday: () => { ui.date = todayKey(); if (ensureRecurring()) save(); else render(); },
@@ -4499,6 +4532,9 @@ document.addEventListener('click', e => {
 document.addEventListener('input', e => { const k = e.target.dataset?.input; if (k) I[k]?.(e.target, e); });
 // Rooms opened in 🫧 Up for grabs stay open when the page redraws (say, after grabbing one).
 document.addEventListener('toggle', e => { const d = e.target; if (d.matches?.('details.grabroom')) ui.grabsOpen = { ...ui.grabsOpen, [d.dataset.room]: d.open }; }, true);
+// Folded parts (the shop's price levels, this month's specials, all badges) stay as you left them until the app reloads.
+document.addEventListener('toggle', e => { const f = e.target.dataset?.fold; if (f) ui.fold[f] = e.target.open; }, true);
+document.addEventListener('click', e => { const d = e.target.closest?.('summary')?.parentElement; if (d?.dataset?.fold && d.tagName === 'DETAILS') ui.fold[d.dataset.fold] = !d.open; }, true); // at once, before any redraw
 document.addEventListener('change', e => { const el = e.target.closest('[data-change]'); if (el) C[el.dataset.change]?.(el, e); });
 C.remindAt = el => { $('#remind-ics')?.setAttribute('href', icsHref(el.value)); $('#remind-g')?.setAttribute('href', gcalUrl(el.value)); };
 document.addEventListener('toggle', e => { const s = e.target.dataset?.sec; if (s) ui.setupOpen[s] = e.target.open; }, true);

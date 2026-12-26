@@ -845,6 +845,8 @@ const DECO = { valentine: ['💘', '💕', '🌹', '💌', '💗'], easter: ['�
 // 🎉 Holidays and birthdays: shops stay open, and a bad day then doesn't close anyone's shop (⚙️ Setup → House rules).
 const isSpecialDay = k => !!holidayOf(k) || birthdaysOn(k).length > 0;
 const holidayOpen = () => S.settings.holidayOpen !== false;
+// A good day: at least goodPct % of the assigned tasks done, or (✋ on by default) just one missed out of 2 or more.
+const goodDay = (done, total) => done / total * 100 >= S.settings.goodPct || (S.settings.missOne !== false && total >= 2 && total - done <= 1);
 function decoToday() {
   const k = todayKey(), h = holidayOf(k);
   if (h) return { key: h, emoji: HOLIDAYS[h][0], label: 'Happy ' + HOLIDAYS[h][1], items: DECO[h] };
@@ -865,7 +867,7 @@ function defaultSettings() {
   // lockDays: after a day under goodPct % of their assigned tasks, a person's shop closes for this many days.
   // Letting go of an assigned task: small ones every swapSmallDays days, big ones (bigFrom+ pts) every swapBigDays.
   // restToGrabs: after a draw, every lottery task nobody got goes to 🫧 Up for grabs.
-  return { cap: 15, goodPct: 75, lockDays: 1, holidayOpen: true, weekStart: 1, rareAt: 30, violetAt: 150, swapSmallDays: 2, swapBigDays: 4, bigFrom: 4, restToGrabs: true, watchPin: '' };
+  return { cap: 15, goodPct: 75, missOne: true, lockDays: 1, holidayOpen: true, weekStart: 1, rareAt: 30, violetAt: 150, swapSmallDays: 2, swapBigDays: 4, bigFrom: 4, restToGrabs: true, watchPin: '' };
 }
 // 📜 Shown to housemates each time they open the game. Change it in ⚙️ Setup → Rules (empty = never shown).
 const DEFAULT_TERMS = 'Not every single task you do around the house will give you points, sadly, but hopefully this point system motivates you a little.\n\nPenalties can still be applied if you\'re a jerk at home.';
@@ -1550,20 +1552,29 @@ function keptText() {
 function removePerson(pid) {
   const p = person(pid); if (!p) return;
   if (p.gm) return toast(`👑 ${p.name} is your own profile, so it stays`);
-  const t0 = todayKey(), moved = [];
+  const t0 = todayKey(), moved = [], dropped = [], droppedSp = [];
+  p.active = false; // from here on, 👥 one-each tasks count only the others
+  const gone = (x, open, has) => isEach(x) && (open || !eachLeft(has).length); // a 👥 copy that isn't needed: one's open already, or everyone left has theirs
   for (const [k, day] of Object.entries(S.days)) {
     if (k < t0) continue;
-    for (const t of day.tasks) {
+    for (const t of [...day.tasks]) {
       if (t.who !== pid || t.status === 'done') continue;
+      if (gone(t, openEach(k, t), q => hasMine(k, t, q))) { day.tasks = day.tasks.filter(x => x !== t); dropped.push({ k, t }); continue; }
       moved.push({ k, id: t.id, kind: t.kind, status: t.status });
       t.who = null; t.status = 'todo'; if (t.kind !== 'special') t.kind = 'open';
     }
+    for (const t of [...day.tasks]) if (!t.who && t.status === 'todo' && gone(t, false, q => hasMine(k, t, q))) { day.tasks = day.tasks.filter(x => x !== t); dropped.push({ k, t }); }
   }
-  const movedSpecials = S.specials.filter(s => s.who === pid && s.status !== 'done').map(s => { s.who = null; return s.id; });
-  p.active = false;
+  const movedSpecials = [];
+  for (const s of [...S.specials]) {
+    if (s.who !== pid || s.status === 'done') continue;
+    if (gone(s, openEachSp(s), q => hasMineSp(s, q))) { S.specials = S.specials.filter(x => x !== s); droppedSp.push(s); continue; }
+    s.who = null; movedSpecials.push(s.id);
+  }
+  for (const s of [...S.specials]) if (!s.who && s.status === 'todo' && s.to >= t0 && gone(s, false, q => hasMineSp(s, q))) { S.specials = S.specials.filter(x => x !== s); droppedSp.push(s); }
   if (ui.person === pid) ui.person = null;
   if (ui.badgeP === pid) ui.badgeP = null;
-  ui.lastRemoved = { pid, moved, movedSpecials };
+  ui.lastRemoved = { pid, moved, movedSpecials, dropped, droppedSp };
   log(pid, 'left the game', '👋');
   closeModal(); save();
   const n = moved.length + movedSpecials.length;
@@ -1580,7 +1591,7 @@ function dayInfo(pid, k) {
   if (!assigned.length) return null;
   if (!auto.length) return { good: true, pct: 100, done: 0, total: 0, excused: true }; // every task excused: a perfect day anyway 💯
   const done = auto.filter(t => t.status === 'done').length, pct = done / auto.length * 100;
-  return { good: pct >= S.settings.goodPct, pct, done, total: auto.length };
+  return { good: goodDay(done, auto.length), pct, done, total: auto.length };
 }
 const perfectDay = (pid, k) => { const di = dayInfo(pid, k); return !!di && !di.free && di.done === di.total; };
 // The shop closes for someone for lockDays days after a day where they did less than goodPct % of their
@@ -1602,9 +1613,9 @@ function gateText(p, g, k = todayKey()) {
   if (g.never) return `✓ Shop open · it never closes for ${youOr(p)} 🔓`;
   if (g.opened) return `✓ Shop open · the game master opened it${isPlayer() && p.id === me() ? ' for you' : ''} 🔓`;
   if (g.holiday) return `🎉 Shop open · it never closes on holidays and birthdays`;
-  if (g.ok) return st.lockDays > 0 ? `✓ Shop open · it closes for ${plural(st.lockDays, 'day')} after a day under ${st.goodPct}% of assigned tasks` : '✓ Shop open';
+  if (g.ok) return st.lockDays > 0 ? `✓ Shop open · it closes for ${plural(st.lockDays, 'day')} after a day under ${st.goodPct}% of assigned tasks${st.missOne !== false ? ' (one missed is OK)' : ''}` : '✓ Shop open';
   const when = g.k === addDays(k, -1) ? 'Yesterday' : 'On ' + fmtShort(g.k), opens = g.opens === addDays(k, 1) ? 'tomorrow' : fmtShort(g.opens);
-  return `🔒 Shop closed today. ${when} ${p.name} did ${g.di.done}/${g.di.total} assigned tasks (${Math.round(g.di.pct)}%), under ${st.goodPct}%. It opens again ${opens} ✨`;
+  return `🔒 Shop closed today. ${when} ${p.name} did ${g.di.done}/${g.di.total} assigned tasks (${Math.round(g.di.pct)}%), under ${st.goodPct}%${st.missOne !== false && g.di.total >= 2 ? ' with more than one missed' : ''}. It opens again ${opens} ✨`;
 }
 // The game master's button to open a closed shop (or close it again).
 const shopLockBtn = (p, g = gateInfo(p.id)) => !isAdmin() || g.never || (g.ok && !g.opened) ? ''
@@ -2685,7 +2696,7 @@ function personDayCard(p, day, k) {
   const sps = S.specials.filter(s => s.who === p.id && (s.status === 'done' ? s.doneDay === k : s.from <= k && s.to >= k));
   const routine = day.tasks.filter(t => t.who === p.id && t.src === 'daily');
   const free = day.free?.[p.id], you = isPlayer() && p.id === me();
-  const good = (counted.length || allExcused) && pct >= st.goodPct;
+  const good = allExcused || (counted.length > 0 && goodDay(doneN, counted.length));
   return `<section class="card person ${you ? 'me' : ''}" style="--pc:${esc(p.color)}">
     <div class="phead">${avatar(p)}<div class="grow"><b>${esc(p.name)}</b>${you ? ' <span class="pill">you</span>' : ''}
       <div class="muted small">${free ? (day.bday?.[p.id] ? '🎂 Happy birthday! Free day' : '🌴 Free day!') : `${load + picked}/${st.cap} pts ${picked ? 'drawn & picked' : 'assigned'} · ${allExcused ? 'all excused' : `${doneN}/${counted.length} done`}`}</div></div>
@@ -2988,6 +2999,7 @@ function viewSetup() {
       <div><label class="f">A good day = at least (%) of assigned tasks</label><input id="s-gpct" type="number" min="0" max="100" value="${st.goodPct}"></div>
       <div><label class="f">Shop closes for (days) after a day under that</label><input id="s-lock" type="number" min="0" value="${st.lockDays}"></div>
     </div>
+    <label class="row gap small" style="margin-top:8px;align-items:flex-start"><input type="checkbox" id="s-miss1" ${st.missOne !== false ? 'checked' : ''}> <span>✋ <b>One missed task is OK:</b> a day with just one assigned task missed is still a good day, whatever the %. <span class="muted">(With only one task that day, it still has to be done.)</span></span></label>
     <label class="row gap small" style="margin-top:8px;align-items:flex-start"><input type="checkbox" id="s-hol" ${st.holidayOpen !== false ? 'checked' : ''}> <span>🎉 <b>Never on holidays and birthdays:</b> every shop is open that day, and a bad day then doesn't close it the day after. <span class="muted">(Christmas Eve to Boxing Day, New Year's Eve and Day, Easter Saturday to Monday, Valentine's, Halloween, and everyone's birthday)</span></span></label>
     <div class="sub">🎨 Reward colours</div>
     <div class="grid2">
@@ -3058,7 +3070,7 @@ function rulesCard() {
     <li>🤝 Swapping with a housemate is free: ask, and they say yes or no. Taking a task worth the same or more from Up for grabs is free too.</li>
     <li>🫳 Letting go of an assigned task (or taking a smaller one): small tasks once every ${plural(st.swapSmallDays, 'day')}, big ones (${st.bigFrom}+ pts) once every ${plural(st.swapBigDays, 'day')}. ${isPlayer() && person(me())?.gm ? 'You\'re the game master 👑: no wait for you.' : 'The game master 👑 can let go anytime, of their own tasks or for anyone, and that never uses anyone\'s turn.'}</li>
     ${st.lockDays > 0 ? (isPlayer() && person(me())?.noLock ? '<li>🔓 Your shop never closes: the game master switched the shop lock off for you.</li>'
-      : `<li>🔒 ${isPlayer() ? 'Your' : 'A'} shop closes for ${plural(st.lockDays, 'day')} after a day where ${isPlayer() ? 'you' : 'they'} did less than ${st.goodPct}% of ${isPlayer() ? 'your' : 'their'} assigned tasks. Days with no assigned tasks, or that the game master marks 🔓, never close it.${(() => { const n = activePeople().filter(x => x.noLock).map(x => x.name); return n.length && !isPlayer() ? ` It never closes for ${esc(n.join(' and '))}.` : ''; })()}</li>`) : ''}
+      : `<li>🔒 ${isPlayer() ? 'Your' : 'A'} shop closes for ${plural(st.lockDays, 'day')} after a day where ${isPlayer() ? 'you' : 'they'} did less than ${st.goodPct}% of ${isPlayer() ? 'your' : 'their'} assigned tasks.${st.missOne !== false ? ' Missing just one is OK.' : ''} Days with no assigned tasks, or that the game master marks 🔓, never close it.${(() => { const n = activePeople().filter(x => x.noLock).map(x => x.name); return n.length && !isPlayer() ? ` It never closes for ${esc(n.join(' and '))}.` : ''; })()}</li>`) : ''}
   </ul></section>`;
 }
 function testBar() {
@@ -3629,6 +3641,8 @@ const A = {
     p.active = true;
     r.moved.forEach(m => { const t = findTask(m.k, m.id); if (t && !t.who) { t.who = r.pid; t.kind = m.kind; t.status = m.status; } });
     (r.movedSpecials || []).forEach(id => { const s = findSpecial(id); if (s && !s.who) s.who = r.pid; });
+    (r.dropped || []).forEach(({ k, t }) => { if (!findTask(k, t.id)) getDay(k).tasks.push(t); }); // their 👥 copies, and the open ones they hadn't taken
+    (r.droppedSp || []).forEach(s => { if (!findSpecial(s.id)) S.specials.push(s); });
     const i = S.log.findIndex(l => l.pid === r.pid && l.text === 'left the game'); if (i > -1) S.log.splice(i, 1);
     ui.lastRemoved = null; save(); toast(`${p.name} is back ✨`);
   },
@@ -3643,7 +3657,7 @@ const A = {
     S.people = S.people.filter(p => p.id !== pid);
     S.items = S.items.filter(i => i.pid !== pid);
     S.log = S.log.filter(l => l.pid !== pid);
-    S.specials = S.specials.filter(s => s.who !== pid || s.status !== 'done').map(s => (s.who === pid ? { ...s, who: null } : s));
+    S.specials = S.specials.filter(s => s.who !== pid || (s.status !== 'done' && !(isEach(s) && openEachSp(s)))).map(s => (s.who === pid ? { ...s, who: null } : s)); // their 👥 copy goes if one's open already
     for (const day of Object.values(S.days)) { day.tasks = day.tasks.filter(t => t.who !== pid); if (day.free) delete day.free[pid]; if (day.ch) delete day.ch[pid]; if (day.gifts) delete day.gifts[pid]; if (day.adj) delete day.adj[pid]; }
     S.requests = S.requests.filter(r => r.from !== pid && r.to !== pid);
     closeModal(); save(); toast(`${name} deleted`);
@@ -4081,7 +4095,7 @@ const A = {
     const st = S.settings;
     st.cap = Math.max(1, int(val('s-cap'), 8));
     st.swapSmallDays = Math.max(0, int(val('s-sws'), 2)); st.swapBigDays = Math.max(0, int(val('s-swb'), 4)); st.bigFrom = clamp(int(val('s-big'), 4), 1, MAX_NORMAL);
-    st.goodPct = clamp(int(val('s-gpct'), 75), 0, 100); st.lockDays = Math.max(0, int(val('s-lock'), 1)); if ($('#s-hol')) st.holidayOpen = $('#s-hol').checked;
+    st.goodPct = clamp(int(val('s-gpct'), 75), 0, 100); st.lockDays = Math.max(0, int(val('s-lock'), 1)); if ($('#s-hol')) st.holidayOpen = $('#s-hol').checked; if ($('#s-miss1')) st.missOne = $('#s-miss1').checked;
     st.weekStart = int(val('s-wk'), 1);
     st.rareAt = Math.max(1, int(val('s-rare'), 30)); st.violetAt = Math.max(st.rareAt + 1, int(val('s-violet'), 150));
     st.terms = val('s-terms').trim().slice(0, 2000);

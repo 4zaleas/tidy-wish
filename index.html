@@ -517,7 +517,7 @@ const byRoom = list => Object.entries(groupBy(list, t => t.cat || 'Other')).sort
 // 💪 Personal challenges are 0–2: they're for the habit, not the points.
 // [room, name, points, how it comes up (default: lottery)]
 const DEFAULT_TASKS = [
-  ['Kitchen', 'Wash all the dishes', 5], ['Kitchen', 'Cook dinner', 3], ['Kitchen', 'Cook lunch', 3], ['Kitchen', 'Make breakfast', 2], ['Kitchen', 'Mop the kitchen floor', 3],
+  ['Kitchen', 'Wash all the dishes in the morning', 2], ['Kitchen', 'Wash all the dishes in the afternoon', 2], ['Kitchen', 'Wash all the dishes at night', 2], ['Kitchen', 'Cook dinner', 3], ['Kitchen', 'Cook lunch', 3], ['Kitchen', 'Make breakfast', 2], ['Kitchen', 'Mop the kitchen floor', 3],
   ['Kitchen', 'Wipe the counters & stove', 2], ['Kitchen', 'Clean the microwave', 2], ['Kitchen', 'Throw out expired food (fridge & pantry)', 2],
   ['Kitchen', 'Sweep the kitchen floor', 1], ['Kitchen', 'Vacuum the kitchen floor', 1], ['Kitchen', 'Put away the clean dishes', 1], ['Kitchen', 'Take out the trash & recycling', 1, 'daily', true],
   ['Dining room', 'Mop the dining room floor', 2], ['Dining room', 'Vacuum the dining room', 1], ['Dining room', 'Sweep the dining room', 1], ['Dining room', 'Wipe the dining table', 1], ['Dining room', 'Dust the dining room', 1],
@@ -893,7 +893,7 @@ const mkReward = ([emoji, name, cost, stock, refill, expiry, kind = 'normal', mi
   ({ id: uid(), emoji, name, cost, stock, refill, expiry, kind, ...(mins ? { mins } : {}), ...(stock != null && !house ? { each: true } : {}), on: true, left: stock, period: null });
 function defaultState() {
   return {
-    v: 25, updatedAt: 0, settings: defaultSettings(), people: [],
+    v: 26, updatedAt: 0, settings: defaultSettings(), people: [],
     tasks: DECLUTTER.reduce((l, [cat, name]) => placeInRoom(l, { id: uid(), cat, name, pts: 2, mode: 'draw' }),
       DEFAULT_TASKS.map(([cat, name, pts, mode = 'draw', each, times]) => ({ id: uid(), cat, name, pts, mode, ...(each ? { each: true } : {}), ...(times ? { times } : {}) }))),
     rewards: DEFAULT_REWARDS.map(mkReward),
@@ -937,6 +937,7 @@ function migrate(d) {
   if (v < 23) upgradeToV23(s);
   if (v < 24) upgradeToV24(s);
   if (v < 25) upgradeToV25(s);
+  if (v < 26) upgradeToV26(s);
   return s;
 }
 // v23: 🏆 the Board's points match the wallet: ± adjustments count on the day they were made, and so do ✨ points
@@ -1080,6 +1081,20 @@ function upgradeToV25(s) {
   const t = s.tasks.find(x => x.id === 'b6flg8x9q6' && /xmas decorating/i.test(x.name));
   if (t && t.mode === 'manual' && !t.hol) { t.hol = { on: ['xmas'], when: 'before' }; if (t.cat === 'Other') t.cat = 'Christmas'; }
   s.v = 25;
+}
+// v26: “Wash all the dishes” (5) becomes three lottery tasks, 2 pts each: in the morning, in the afternoon and at night.
+// They take its place in the kitchen list and in the draw. Days already drawn keep what they have, and they all count
+// for the 🫧 dishes badges.
+const V26_DISHES = [['v26dish1', 'Wash all the dishes in the morning'], ['v26dish2', 'Wash all the dishes in the afternoon'], ['v26dish3', 'Wash all the dishes at night']];
+function upgradeToV26(s) {
+  const i = s.tasks.findIndex(t => t.id === 'dqbbpcawig' && t.name.trim().toLowerCase() === 'wash all the dishes' && (t.mode || 'draw') === 'draw');
+  if (i >= 0 && !s.tasks.some(t => V26_DISHES.some(([id]) => t.id === id))) {
+    const old = s.tasks[i], { id: _, name: __, pts: ___, ...rest } = old;
+    s.tasks.splice(i, 1, ...V26_DISHES.map(([id, name]) => ({ ...rest, id, name, pts: 2, mode: 'draw' })));
+    const p = s.drawPicks || [], j = p.indexOf(old.id);
+    if (j >= 0) p.splice(j, 1, ...V26_DISHES.map(([id]) => id));
+  }
+  s.v = 26;
 }
 // v21: 🎄 Christmas tasks, ⭐ specials anyone can grab. “Get dressed up” is 👥 one each, “Clean up after cooking” up
 // to 3 each. They're put up for Christmas week now; any other year, put them up from Today → Special tasks → ＋ Add.
@@ -3025,12 +3040,12 @@ function viewBoard() {
   const medals = ['🥇', '🥈', '🥉'];
   const mvps = weeklyMVPs();
   const bstats = Object.fromEntries(activePeople().map(p => [p.id, badgeStats(p.id, mvps)]));
-  const earnedBadges = p => BADGES.filter(b => b.t(bstats[p.id])).map(b => b.e).concat((p.badges || []).map(b => b.e)).join(' ');
+  const badgeN = p => BADGES.filter(b => b.t(bstats[p.id])).length + (p.badges || []).length; // just how many: the emojis are in 🏅 Badges below
   let rank = 0, prev = null;
   const rows = ranked.map((r, i) => {
     if (!prev || prev.done !== r.s.done || prev.pts !== r.s.pts) rank = i; prev = r.s;
     return `<div class="rank"><span class="medal">${r.s.done ? (medals[rank] || rank + 1) : '·'}</span>${avatar(r.p, true)}
-      <div class="grow"><b>${esc(r.p.name)}</b><div class="small" style="letter-spacing:1px">${esc(earnedBadges(r.p)) || '<span class="muted">no badges yet</span>'}</div></div>
+      <div class="grow"><b>${esc(r.p.name)}</b><div class="small muted">${badgeN(r.p) ? plural(badgeN(r.p), 'badge') : 'no badges yet'}</div></div>
       <div class="big">${r.s.done}<small>tasks</small></div><div class="big">${r.s.pts}<small>pts</small></div>
       ${ui.board !== 'today' ? `<div class="big">${r.s.good}<small>good days</small></div>` : ''}</div>`;
   }).join('');

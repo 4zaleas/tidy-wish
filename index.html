@@ -804,7 +804,7 @@ const BADGES = [
   { e: '⏰', n: 'Just in time', d: 'Finish the last task of a perfect day after 10 pm', t: s => s.justInTime },
   // holidays: do a task that day
   { e: '💘', n: "Cupid's helper", d: "Do a task on Valentine's Day", t: s => s.hol.has('valentine') },
-  { e: '🐣', n: 'Egg-cellent', d: 'Do a task over the Easter weekend', t: s => s.hol.has('easter') },
+  { e: '🐣', n: 'Egg-cellent', d: 'Do a task over Easter (Holy Thursday to Easter Sunday)', t: s => s.hol.has('easter') },
   { e: '🎃', n: 'Spooky scrubber', d: 'Do a task on Halloween', t: s => s.hol.has('halloween') },
   { e: '🎄', n: "Santa's little helper", d: 'Do a task at Christmas (24–26 December)', t: s => s.hol.has('xmas') },
   { e: '🎆', n: 'Fresh start', d: "Do a task on New Year's Eve or New Year's Day", t: s => s.hol.has('newyear') },
@@ -837,7 +837,7 @@ function holidayOf(k) {
   if (md === '10-31') return 'halloween';
   if (['12-24', '12-25', '12-26'].includes(md)) return 'xmas';
   if (md === '12-31' || md === '01-01') return 'newyear';
-  if (k === sun || k === addDays(sun, -1) || k === addDays(sun, 1)) return 'easter'; // Saturday to Monday
+  if (k >= addDays(sun, -3) && k <= sun) return 'easter'; // Holy Thursday to Easter Sunday (Jueves and Viernes Santo are holidays in Uruguay, Semana de Turismo)
   return null;
 }
 // 🎀 A small decoration on special days (the holiday-badge days, and birthdays): an emoji by the name, and a
@@ -880,7 +880,7 @@ const mkReward = ([emoji, name, cost, stock, refill, expiry, kind = 'normal', mi
   ({ id: uid(), emoji, name, cost, stock, refill, expiry, kind, ...(mins ? { mins } : {}), ...(stock != null && !house ? { each: true } : {}), on: true, left: stock, period: null });
 function defaultState() {
   return {
-    v: 24, updatedAt: 0, settings: defaultSettings(), people: [],
+    v: 25, updatedAt: 0, settings: defaultSettings(), people: [],
     tasks: DECLUTTER.reduce((l, [cat, name]) => placeInRoom(l, { id: uid(), cat, name, pts: 2, mode: 'draw' }),
       DEFAULT_TASKS.map(([cat, name, pts, mode = 'draw', each, times]) => ({ id: uid(), cat, name, pts, mode, ...(each ? { each: true } : {}), ...(times ? { times } : {}) }))),
     rewards: DEFAULT_REWARDS.map(mkReward),
@@ -923,6 +923,7 @@ function migrate(d) {
   if (v < 22) upgradeToV22(s);
   if (v < 23) upgradeToV23(s);
   if (v < 24) upgradeToV24(s);
+  if (v < 25) upgradeToV25(s);
   return s;
 }
 // v23: 🏆 the Board's points match the wallet: ± adjustments count on the day they were made, and so do ✨ points
@@ -1031,7 +1032,7 @@ const HOL_ALL = Object.keys(HOLIDAYS);
 const V24_HOL = { v21xmas3: { on: ['xmas'] }, v21xmas4: { on: ['xmas'] }, v21xmas5: { on: ['xmas'] }, v23ny1: { on: ['newyear'] }, v23ny2: { on: ['newyear'] },
   v23ny3: { on: ['newyear'] }, v23ny4: { on: ['newyear'] }, v23ny5: { on: ['newyear', 'halloween'], when: 'after' }, ...Object.fromEntries(V23_AGAIN.map(id => [id, { on: HOL_ALL }])) };
 const weekFrom = (k, ws = 1) => { const d = parseKey(k); d.setDate(d.getDate() - ((d.getDay() - ws + 7) % 7)); return dkey(d); };
-const holSpans = y => { const e = easterKey(y); return [['valentine', `${y}-02-14`, `${y}-02-14`], ['easter', addDays(e, -1), addDays(e, 1)], ['halloween', `${y}-10-31`, `${y}-10-31`],
+const holSpans = y => { const e = easterKey(y); return [['valentine', `${y}-02-14`, `${y}-02-14`], ['easter', addDays(e, -3), e], ['halloween', `${y}-10-31`, `${y}-10-31`],
   ['xmas', `${y}-12-24`, `${y}-12-26`], ['newyear', `${y}-12-31`, `${y + 1}-01-01`]]; };
 // The days a holiday task is up: the holiday's week (to its last day, if that's in the next week), or the week before or after.
 function holPeriod(first, last, when, ws) {
@@ -1059,6 +1060,13 @@ function upgradeToV24(s) {
   for (const tpl of s.tasks) for (const [, , , id] of holTimes(tpl, t, ws, 14)) up.add(id); // this season's: put up already, or taken down
   s.holUp = [...up]; s.settings.autoHol ??= true;
   s.v = 24;
+}
+// v25: your own “Xmas decorating! ✨” goes up by itself the week before Christmas, and sits in 🎄 Christmas with the
+// other Christmas tasks.
+function upgradeToV25(s) {
+  const t = s.tasks.find(x => x.id === 'b6flg8x9q6' && /xmas decorating/i.test(x.name));
+  if (t && t.mode === 'manual' && !t.hol) { t.hol = { on: ['xmas'], when: 'before' }; if (t.cat === 'Other') t.cat = 'Christmas'; }
+  s.v = 25;
 }
 // v21: 🎄 Christmas tasks, ⭐ specials anyone can grab. “Get dressed up” is 👥 one each, “Clean up after cooking” up
 // to 3 each. They're put up for Christmas week now; any other year, put them up from Today → Special tasks → ＋ Add.

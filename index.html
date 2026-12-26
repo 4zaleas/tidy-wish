@@ -429,7 +429,7 @@ function sendBugReport(x) {
     if (sent.day !== day) { sent.day = day; sent.msgs = []; }
     if (sent.msgs.length >= 5 || sent.msgs.includes(x.msg)) return;
     sent.msgs.push(x.msg); store.setItem(LS_BUGSENT, JSON.stringify(sent));
-    outbox.push({ id: uid(), pid: me(), type: 'bug', at: x.at, msg: x.msg, where: x.where, stack: x.stack.slice(0, 300), tab: x.tab, v: x.v, ua: x.ua }); storeOutbox();
+    outbox.push({ id: uid(), pid: me(), type: 'bug', app: GAME_V, at: x.at, msg: x.msg, where: x.where, stack: x.stack.slice(0, 300), tab: x.tab, v: x.v, ua: x.ua }); storeOutbox();
     clearTimeout(flushTimer); flushTimer = setTimeout(() => playerSync(), 3000);
   } catch { /* never let a report cause another problem */ }
 }
@@ -708,7 +708,12 @@ const TOPICS = {
 const TOPIC_LABELS = { cook: '🧑‍🍳 Cooking', dishes: '🫧 Dishes', deep: '🧽 Deep cleaning', tidy: '🪞 Tidy & declutter', floors: '🪣 Floors (mop, vacuum, sweep)', dust: '🐰 Dusting',
   laundry: '🧦 Laundry', beds: '🛏️ Bed sheets', groceries: '🛒 Groceries', trash: '🚮 Trash', cats: '😸 Cats', plants: '🌿 Plants', cozy: '🧸 Living room' };
 // What a task counts toward: the theme picked for it, or (automatic) whatever its name and room match. 'none' = no theme.
-const autoTopics = (name, cat) => Object.keys(TOPIC_LABELS).filter(k => TOPICS[k](String(name || ''), cat));
+const topicMemo = new Map(); // the same name and room always match the same topics
+const autoTopics = (name, cat) => {
+  const key = String(name || '') + '\u0001' + (cat || ''); let r = topicMemo.get(key);
+  if (!r) { r = Object.keys(TOPIC_LABELS).filter(k => TOPICS[k](String(name || ''), cat)); if (topicMemo.size > 5000) topicMemo.clear(); topicMemo.set(key, r); }
+  return r.slice();
+};
 const taskTopics = (tpl, name, cat) => tpl?.badge === 'none' ? [] : tpl?.badge && TOPICS[tpl.badge] ? [tpl.badge] : autoTopics(name, cat);
 const autoTopicText = (name, cat) => { const a = autoTopics(name, cat); return `✨ Automatic: ${a.length ? a.map(k => TOPIC_LABELS[k].replace(/^\S+\s/, '')).join(', ') : 'nothing matches yet'}`; };
 const tp = (s, topic) => s.topic[topic] || 0;
@@ -891,9 +896,12 @@ const termsText = () => (S.settings.terms ?? DEFAULT_TERMS).trim();
 const termsKey = () => pinHash(`terms:${S.settings.termsV || 0}:${termsText()}`);
 const mkReward = ([emoji, name, cost, stock, refill, expiry, kind = 'normal', mins, house]) =>
   ({ id: uid(), emoji, name, cost, stock, refill, expiry, kind, ...(mins ? { mins } : {}), ...(stock != null && !house ? { each: true } : {}), on: true, left: stock, period: null });
+// The game file's version this code writes. Phones put it on what they send, so an older game master app can wait
+// for an update instead of turning down taps on things it doesn't know yet.
+const GAME_V = 26;
 function defaultState() {
   return {
-    v: 26, updatedAt: 0, settings: defaultSettings(), people: [],
+    v: GAME_V, updatedAt: 0, settings: defaultSettings(), people: [],
     tasks: DECLUTTER.reduce((l, [cat, name]) => placeInRoom(l, { id: uid(), cat, name, pts: 2, mode: 'draw' }),
       DEFAULT_TASKS.map(([cat, name, pts, mode = 'draw', each, times]) => ({ id: uid(), cat, name, pts, mode, ...(each ? { each: true } : {}), ...(times ? { times } : {}) }))),
     rewards: DEFAULT_REWARDS.map(mkReward),
@@ -1600,7 +1608,14 @@ function log(pid, text, icon = '✦', t = Date.now()) { S.log.unshift({ t, pid, 
 function addPoints(p, n) { p.points += n; if (n > 0) p.peak = Math.max(p.peak || 0, p.points); }
 
 // Every task finished on a day: that day's tasks plus ⭐ specials completed on it.
-const dayTaskList = k => [...(S.days[k]?.tasks || []), ...S.specials.filter(s => s.status === 'done' && s.doneDay === k)].filter(t => t.review !== 'pending'); // ticks waiting for a check don't count yet
+// While one screen is drawn the game can't change, so some sums are worked out once per drawing (drawMemo).
+let drawMemo = null;
+const doneSpecialsOn = k => {
+  if (!drawMemo) return S.specials.filter(s => s.status === 'done' && s.doneDay === k);
+  if (!drawMemo.sp) { drawMemo.sp = new Map(); for (const s of S.specials) if (s.status === 'done') { const l = drawMemo.sp.get(s.doneDay); l ? l.push(s) : drawMemo.sp.set(s.doneDay, [s]); } }
+  return drawMemo.sp.get(k) || [];
+};
+const dayTaskList = k => [...(S.days[k]?.tasks || []), ...doneSpecialsOn(k)].filter(t => t.review !== 'pending'); // ticks waiting for a check don't count yet
 const paidCh = m => Object.values(m || {}).filter(c => c.review !== 'pending');
 const allDayKeys = () => [...new Set([...Object.keys(S.days), ...S.specials.filter(s => s.status === 'done').map(s => s.doneDay)])].sort();
 
@@ -1777,6 +1792,10 @@ function goalModal() {
     <div class="row gap wrap" style="margin-top:14px"><button class="btn big pink" data-act="goalSave">${g ? 'Save' : 'Start the goal'}</button>${g ? '<button class="btn danger" data-act="goalDel">Remove</button>' : ''}</div>`);
 }
 function weeklyMVPs() {
+  if (drawMemo?.mvps) return drawMemo.mvps.map(m => ({ ...m, pids: [...m.pids] }));
+  const r = weeklyMVPsNow(); if (drawMemo) drawMemo.mvps = r.map(m => ({ ...m, pids: [...m.pids] })); return r;
+}
+function weeklyMVPsNow() {
   const weeks = {};
   for (const k of allDayKeys()) { const w = weekStartKey(k); weeks[w] ||= {}; for (const t of dayTaskList(k)) if (t.who && t.status === 'done') weeks[w][t.who] = (weeks[w][t.who] || 0) + 1; }
   const cur = weekStartKey(todayKey()), res = [];
@@ -2134,11 +2153,18 @@ function save() {
 function b64enc(str) { const bytes = new TextEncoder().encode(str); let bin = ''; for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000)); return btoa(bin); }
 function b64dec(b64) { const bin = atob(b64.replace(/\s/g, '')); const bytes = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i); return new TextDecoder().decode(bytes); }
 const apiUrl = (c, p) => `https://api.github.com/repos/${encodeURIComponent(c.owner)}/${encodeURIComponent(c.repo)}${p}`;
+// 📶 condOff: this browser wouldn't send “only if it changed” (If-None-Match), so reads are plain ones.
+let condOff = false;
 async function gh(c, path, opts = {}) {
+  const { etag, ...rest } = opts;
   const headers = { Accept: 'application/vnd.github+json' };
   if (c.token) headers.Authorization = 'Bearer ' + c.token;
-  if (opts.body) headers['Content-Type'] = 'application/json';
-  const res = await fetch(apiUrl(c, path), { ...opts, headers, cache: 'no-store' });
+  if (rest.body) headers['Content-Type'] = 'application/json';
+  if (etag && !condOff) {
+    try { const res = await fetch(apiUrl(c, path), { ...rest, headers: { ...headers, 'If-None-Match': etag }, cache: 'no-store' }); let body = null; try { body = await res.json(); } catch { /* 304: empty */ } return { res, body }; }
+    catch (e) { const r = await gh(c, path, rest); condOff = true; return r; } // blocked: ask the plain way (and keep doing that)
+  }
+  const res = await fetch(apiUrl(c, path), { ...rest, headers, cache: 'no-store' });
   let body = null; try { body = await res.json(); } catch { /* empty */ }
   return { res, body };
 }
@@ -2163,11 +2189,19 @@ function tokenUrl(owner, repo, name = 'Tidy Wish') {
   if (owner) q.set('target_name', owner);
   return 'https://github.com/settings/personal-access-tokens/new?' + q.toString();
 }
+// 📶 Phones and the game master check every minute. Each file is asked for “only if it changed” (GitHub's ETag): when
+// nothing changed GitHub says 304 and sends nothing, and the copy from last time is used.
+const readCache = new Map(); // address → { etag, text, sha }
 async function remoteRead(c) {
-  const { res, body } = await gh(c, `${contentPath(c)}?ref=${encodeURIComponent(c.branch)}`);
-  if (res.status === 404) return { missing: true };
+  const path = `${contentPath(c)}?ref=${encodeURIComponent(c.branch)}`, key = apiUrl(c, path) + (c.token ? ' 🔑' : ''), was = readCache.get(key);
+  const { res, body } = await gh(c, path, was ? { etag: was.etag } : {});
+  if (res.status === 304 && was) return { data: JSON.parse(was.text), sha: was.sha, same: true };
+  if (was && res.ok && !body?.sha && !condOff) { condOff = true; return remoteRead(c); } // a browser that got it wrong: ask the plain way
+  if (res.status === 404) { readCache.delete(key); return { missing: true }; }
   if (!res.ok) throw ghErr(res, body);
-  return { data: JSON.parse(await contentText(c, body)), sha: body.sha };
+  const text = await contentText(c, body), etag = res.headers.get('etag');
+  if (etag) readCache.set(key, { etag, text, sha: body.sha }); else readCache.delete(key);
+  return { data: JSON.parse(text), sha: body.sha };
 }
 // Over 1 MB GitHub leaves the content out. Then it's fetched by its sha, which is never an old cached copy
 // (the download link can be a few minutes behind).
@@ -2315,8 +2349,13 @@ function startSeason(keepPts) {
 async function importInbox() {
   let inbox; try { inbox = await readInbox(cloudCfg()); } catch (e) { console.warn(e); return false; }
   const seen = new Set(S.processed);
-  const fresh = inbox.events.filter(e => e && e.id && !seen.has(e.id)).sort((a, b) => (a.at || 0) - (b.at || 0));
-  if (inbox.events.length > fresh.length) inboxDirty = true;
+  const all = inbox.events.filter(e => e && e.id && !seen.has(e.id)).sort((a, b) => (a.at || 0) - (b.at || 0));
+  if (inbox.events.length > all.length) inboxDirty = true;
+  // 📲 taps from a phone on a newer Tidy Wish wait in the inbox until this app has updated too: it might not know
+  // their tasks yet (a new task in the list, say), and would turn them down
+  const ahead = all.filter(e => (e.app || 0) > GAME_V), fresh = all.filter(e => !((e.app || 0) > GAME_V));
+  const was = (sync.ahead || []).join(); sync.ahead = [...new Set(ahead.map(e => e.pid))];
+  if (sync.ahead.length) { updBar(); if (!autoReload()) checkAppUpdate(true); } else if (was) updBar();
   if (!fresh.length) return false;
   for (const ev of fresh) {
     let r; try { r = applyEvent(ev); } catch (err) { caught(err, `applying “${ev.type}” from a phone`); r = nope('something went wrong'); }
@@ -2528,7 +2567,7 @@ function relinkPlayer() {
 let flushTimer = null;
 function dispatch(type, data = {}) {
   const pid = me(); if (!pid) return null;
-  const ev = { ...data, id: uid(), pid, type, at: Date.now() }; // its own id, so ticking, un-ticking and ticking again are 3 events
+  const ev = { ...data, id: uid(), pid, type, at: Date.now(), app: GAME_V }; // its own id, so ticking, un-ticking and ticking again are 3 events
   const r = applyEvent(ev);
   if (!r.ok) { toast(`Can't ${EV_LABEL[type] || 'do that'}: ${r.why}`); return null; }
   if (getMode() === 'test') save();
@@ -2561,7 +2600,7 @@ async function playerSync(manual) {
     relinkPlayer();
     viewer.loaded = true; viewer.at = Date.now(); viewer.err = '';
     if (store.getItem(LS_HELLO) !== cloud.pid && person(me())) { // say hi once, so the game master sees this phone is linked
-      const ev = { id: uid(), pid: me(), type: 'hello', at: Date.now() };
+      const ev = { id: uid(), pid: me(), type: 'hello', at: Date.now(), app: GAME_V };
       store.setItem(LS_HELLO, cloud.pid); applyEvent(ev); outbox.push(ev); storeOutbox(); playerAgain = true;
     }
     sync.status = 'ok'; sync.err = '';
@@ -2633,7 +2672,11 @@ function renderHeader() {
 }
 // Things waiting for whoever holds this device (a dot on the Today tab).
 const attention = () => isAdmin() ? pendingReviews().length + openRequests().length : isPlayer() ? openRequests().filter(r => r.to === me()).length : 0;
-function render() {
+function render() { // drawMemo is cleared at the end, even if drawing fails
+  if (drawMemo) return renderNow();
+  drawMemo = {}; try { return renderNow(); } finally { drawMemo = null; }
+}
+function renderNow() {
   renderHeader(); updBar();
   const shut = watchLocked(); document.body.classList.toggle('watchlock', shut);
   if (shut) { if ($('#modal').classList.contains('open')) closeModal(); $('#view').innerHTML = watchPinCard(); return; }
@@ -2686,11 +2729,15 @@ let termsShown = ''; // the version shown during this visit
 // 🎉 New badges pop up once on each device: on a phone for that housemate, on the game master's device for
 // anyone. The first time, badges people already have are just noted, not celebrated. A reached house goal pops up too.
 // (Automated test runs skip this unless they switch it on.)
+let popLook = {};
 function popupNews() {
   if ($('#modal').classList.contains('open') || !activePeople().length || (remoteMode() && !viewer.loaded)) return;
   if (navigator.webdriver && !store.getItem('tidywish.poptest')) return;
   const who = isPlayer() ? [person(me())] : isAdmin() ? activePeople() : []; if (!who.length) return;
   const key = LS_SEEN + (getMode() === 'test' ? '.test' : '') + (S.season > 1 ? '.s' + S.season : ''); let seen; try { seen = JSON.parse(store.getItem(key) || '{}') || {}; } catch { seen = {}; }
+  const look = [S.updatedAt, todayKey(), S.log.length, S.log[0]?.t, typeof outbox === 'undefined' ? 0 : outbox.length, who.map(p => p.id + (p.badges || []).length).join()].join('|');
+  if (popLook.s === S && popLook.k === look) return; // nothing changed since the last look: no new badges
+  popLook = { s: S, k: look };
   const mv = weeklyMVPs(), news = []; let goal = null, dirty = false;
   for (const p of who) {
     const st = badgeStats(p.id, mv), have = BADGES.filter(b => b.t(st)).map(b => b.n).concat((p.badges || []).map(b => '★' + b.n));
@@ -4577,7 +4624,7 @@ $('#importFile').addEventListener('change', async e => {
 // a quick HEAD request, and only when that says something changed, the page itself, to compare its code with this one.
 const pageUrl = () => location.href.split('#')[0];
 const scriptsOf = html => [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1].replace(/\r/g, ''));
-async function checkAppUpdate() {
+async function checkAppUpdate(auto = false) { // auto: you just came back to the app, so it can update itself
   if (appUpdate.ready || appUpdate.busy || !/^https?:$/.test(location.protocol)) return;
   appUpdate.busy = true;
   try {
@@ -4586,22 +4633,42 @@ async function checkAppUpdate() {
     const r = await fetch(pageUrl(), { cache: 'no-store' }); if (!r.ok) return;
     // new if any of its scripts isn't on this page (scripts a browser extension adds to this page don't matter)
     const theirs = scriptsOf(await r.text()), mine = new Set([...document.scripts].filter(x => !x.src).map(x => x.textContent.replace(/\r/g, '')));
-    if (theirs.some(x => !mine.has(x))) { appUpdate.ready = true; updBar(); } else appUpdate.tag = stamp(r);
+    if (theirs.some(x => !mine.has(x))) { appUpdate.ready = true; updBar(); if (auto) autoReload(); } else appUpdate.tag = stamp(r);
   } catch { /* offline: try again later */ } finally { appUpdate.busy = false; }
 }
 function updBar() {
-  const el = $('#updbar'); if (!el || !appUpdate.ready || el.classList.contains('show')) return;
-  el.innerHTML = '<span>✨ A new version of Tidy Wish is ready</span><button class="btn sm pink" data-act="appReload">↻ Refresh</button>';
+  const el = $('#updbar'); if (!el) return;
+  const ahead = getMode() === 'cloud' ? (sync.ahead || []).map(id => person(id)?.name).filter(Boolean) : [];
+  if (!appUpdate.ready && !ahead.length) { el.classList.remove('show'); el.dataset.k = ''; return; }
+  const k = (appUpdate.ready ? 'new' : '') + ahead.join();
+  if (el.dataset.k === k && el.classList.contains('show')) return;
+  el.dataset.k = k;
+  el.innerHTML = `<span>${ahead.length ? `📲 ${esc(ahead.join(' and '))}'s phone has a newer Tidy Wish. Refresh, and their taps will go through` : '✨ A new version of Tidy Wish is ready'}</span><button class="btn sm pink" data-act="appReload">↻ Refresh</button>`;
   el.classList.add('show');
 }
-A.appReload = async (d, el) => {
-  el.disabled = true; el.textContent = 'Refreshing…';
+async function reloadApp() {
   try { await fetch(pageUrl(), { cache: 'reload' }); } catch { /* offline: the reload will say so */ }
   location.reload();
-};
+}
+A.appReload = async (d, el) => { el.disabled = true; el.textContent = 'Refreshing…'; reloadApp(); };
+// ✨ A new version updates itself when you come back to the app (or when a phone is already on it), as long as
+// nothing is half done: no sheet open, no typing, nothing saving. At most once every 10 minutes.
+const LS_AUTORELOAD = 'tidywish.autoreload';
+function quietToReload() {
+  if (getMode() === 'test' || !/^https?:$/.test(location.protocol)) return false;
+  if ($('#modal').classList.contains('open') || ui.draw || document.activeElement?.matches?.('input, textarea, select')) return false;
+  if (pushing || playerBusy || ['saving', 'loading'].includes(sync.status)) return false;
+  let last = 0; try { last = +(sessionStorage.getItem(LS_AUTORELOAD) || 0); } catch { /* private mode */ }
+  return Date.now() - last > 10 * 60000;
+}
+function autoReload() {
+  if (!appUpdate.ready || !quietToReload()) return false;
+  try { sessionStorage.setItem(LS_AUTORELOAD, String(Date.now())); } catch { /* private mode */ }
+  toast('✨ Updating Tidy Wish…'); setTimeout(reloadApp, 700); return true;
+}
 setTimeout(checkAppUpdate, 4000);
 setInterval(() => { if (!document.hidden) checkAppUpdate(); }, 5 * 60000);
-document.addEventListener('visibilitychange', () => { if (!document.hidden) checkAppUpdate(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && !autoReload()) checkAppUpdate(true); });
 
 /* ---------- start ---------- */
 (() => {

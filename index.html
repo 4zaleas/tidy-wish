@@ -35,6 +35,12 @@ button{font:inherit;color:inherit;cursor:pointer}
 .nudge { margin: 8px 0 0; padding: 8px 10px; border-radius: 12px; background: color-mix(in srgb, #f2b84b 24%, var(--card)); font-size: .86rem; font-weight: 700; }
 .wlink { display: block; margin: 8px 0 0; padding: 0; border: 0; background: none; color: var(--muted); font: inherit; font-size: .8rem; text-decoration: underline; cursor: pointer; }
 .forme { margin: 8px 0 0; padding: 8px 10px; border-radius: 12px; background: color-mix(in srgb, var(--pc) 18%, var(--card)); font-size: .86rem; }
+.wishbtn{flex:none;width:26px;height:26px;margin:0 -4px;border-radius:50%;border:1.5px solid var(--line);background:transparent;color:var(--muted);font-size:.8rem;line-height:1;cursor:pointer;padding:0}
+.wishbtn.on{background:var(--pink-d);border-color:var(--pink-d);color:#fff}
+.shoprow.wished{background:color-mix(in srgb,var(--pink) 28%,transparent);border-radius:12px;padding-left:6px;padding-right:6px}
+.wbar{display:block;height:6px;border-radius:4px;background:var(--line);margin-top:6px;overflow:hidden}.wbar i{display:block;height:100%;border-radius:4px;background:linear-gradient(90deg,var(--pink-d),var(--lav))}
+.shophint.wish.ready{border-style:solid;border-color:var(--pink-d)}
+.wishbox{display:flex;align-items:center;gap:8px;margin-top:10px;padding:8px 10px;border-radius:12px;background:color-mix(in srgb,var(--pink) 30%,transparent);font-size:.86rem}
 .shophint{display:block;width:100%;margin-top:10px;padding:8px 12px;border:1.5px dashed var(--line);border-radius:14px;background:transparent;color:var(--ink);font:inherit;font-size:.84rem;text-align:left;cursor:pointer}
 .brand{font-weight:900;font-size:1.25rem}.brand span{color:var(--c-violet-d)}
 .brand .deco{display:inline-block;font-size:1.05rem;margin-left:2px;animation:decoWiggle 1.6s ease-in-out 3}
@@ -779,6 +785,7 @@ const BADGES = [
   { e: '🎩', n: 'Hat trick', d: 'MVP of the week 3 times', t: s => s.mvps >= 3, v: s => s.mvps, need: 3 },
   { e: '🛍️', n: 'First treat', d: 'Buy something in the shop', t: s => s.buys >= 1, v: s => s.buys, need: 1 },
   { e: '🎀', n: 'Treat yourself', d: 'Buy 10 rewards', t: s => s.buys >= 10, v: s => s.buys, need: 10 },
+  { e: '🌠', n: 'Wish come true', d: 'Buy the reward you wished for ✦', t: s => s.wishes >= 1, v: s => s.wishes, need: 1 },
   { e: '💎', n: 'Big spender', d: 'Spend 500 points in the shop', t: s => s.spent >= 500, v: s => s.spent, need: 500 },
   { e: '🐷', n: 'Piggy bank', d: 'Save up 150 points at once', t: s => s.peak >= 150, v: s => s.peak, need: 150 },
   { e: '💜', n: 'Dream big', d: 'Buy a super special reward', t: s => s.bigBuys >= 1, v: s => s.bigBuys, need: 1 },
@@ -898,7 +905,7 @@ const mkReward = ([emoji, name, cost, stock, refill, expiry, kind = 'normal', mi
   ({ id: uid(), emoji, name, cost, stock, refill, expiry, kind, ...(mins ? { mins } : {}), ...(stock != null && !house ? { each: true } : {}), on: true, left: stock, period: null });
 // The game file's version this code writes. Phones put it on what they send, so an older game master app can wait
 // for an update instead of turning down taps on things it doesn't know yet.
-const GAME_V = 26;
+const GAME_V = 27;
 function defaultState() {
   return {
     v: GAME_V, updatedAt: 0, settings: defaultSettings(), people: [],
@@ -908,9 +915,41 @@ function defaultState() {
     days: {}, specials: [], spawnLog: {}, holUp: [], drawPicks: [], requests: [], processed: [], items: [], log: [], goal: null, goalsDone: [],
   };
 }
+// 🗜️ In the copy on GitHub, days more than 5 weeks back are packed: each task becomes a short list of values, and
+// field names and repeated words (task names, rooms, who) are written once for the whole file. Reading the file
+// unpacks them exactly as they were, so nothing is lost and the app always works with the whole game. A year of
+// play stays around half the size it would be otherwise.
+const PACK_DAYS = 35;
+function packGame(s, today = todayKey()) {
+  const cut = addDays(today, -PACK_DAYS), words = [], wi = new Map(), shapes = [], si = new Map();
+  const word = w => { let i = wi.get(w); if (i === undefined) { i = words.length; words.push(w); wi.set(w, i); } return i; };
+  let days = null;
+  for (const [k, d] of Object.entries(s.days || {})) {
+    if (!(k < cut) || !d || !Array.isArray(d.tasks) || !d.tasks.length || d.tasks.some(t => !t || typeof t !== 'object' || t.review === 'pending')) continue;
+    const rows = d.tasks.map(t => {
+      const keys = Object.keys(t).filter(x => t[x] !== undefined && typeof t[x] !== 'function'), str = keys.map(x => typeof t[x] === 'string' ? 1 : 0);
+      const sig = keys.join(',') + '|' + str.join('');
+      let n = si.get(sig); if (n === undefined) { n = shapes.length; shapes.push([keys, str]); si.set(sig, n); }
+      return [n, ...keys.map((x, j) => str[j] ? word(t[x]) : t[x])];
+    });
+    (days ||= { ...s.days })[k] = { ...d, tasks: [], tp: rows };
+  }
+  return days ? { ...s, days, pack: { v: 1, words, shapes } } : s;
+}
+function unpackGame(d) {
+  const pk = d.pack; if (!pk || !d.days) return d;
+  const days = { ...d.days };
+  for (const [k, day] of Object.entries(days)) {
+    if (!day || !Array.isArray(day.tp)) continue;
+    const tasks = day.tp.map(([n, ...vals]) => { const [keys, str] = pk.shapes[n], t = {}; keys.forEach((x, j) => { t[x] = str[j] ? pk.words[vals[j]] : vals[j]; }); return t; });
+    const { tp, ...rest } = day; days[k] = { ...rest, tasks: [...tasks, ...(Array.isArray(day.tasks) ? day.tasks : [])] };
+  }
+  const { pack, ...out } = d; return { ...out, days };
+}
 function migrate(d) {
   const b = defaultState();
   if (!d || typeof d !== 'object') return b;
+  d = unpackGame(d);
   const s = { ...b, ...d };
   s.settings = { ...b.settings, ...(d.settings || {}) };
   s.people = (d.people || []).map(p => ({ points: 0, peak: 0, badges: [], active: true, swaps: {}, ...p }));
@@ -946,6 +985,7 @@ function migrate(d) {
   if (v < 24) upgradeToV24(s);
   if (v < 25) upgradeToV25(s);
   if (v < 26) upgradeToV26(s);
+  if (v < 27) s.v = 27; // v27: ✦ wishes (on each person, nothing to change in the game)
   return s;
 }
 // v23: 🏆 the Board's points match the wallet: ± adjustments count on the day they were made, and so do ✨ points
@@ -1809,7 +1849,7 @@ function badgeStats(pid, mvps, until = todayKey()) { // until: the badges as the
   const p = person(pid), today = until;
   const bought = S.items.filter(i => i.pid === pid && i.src === 'shop' && i.status !== 'refunded' && (!i.at || dkey(new Date(i.at)) <= until) && (i.at || 0) >= (S.seasonAt || 0));
   const s = { done: 0, extras: 0, specials: 0, perfectDays: 0, maxExtrasDay: 0, bestStreak: 0, mvps: 0, routine: 0, challenges: 0, cat: {}, topic: {}, maxDay: 0, weekend: 0, daysActive: 0, early: false, late: false,
-    swaps: p.swapCount || 0, peak: p.peak || 0, buys: bought.length, bigBuys: bought.filter(i => i.tier === 'violet').length, spent: sum(bought, i => i.cost || 0),
+    swaps: p.swapCount || 0, peak: p.peak || 0, buys: bought.length, wishes: bought.filter(i => i.wish).length, bigBuys: bought.filter(i => i.tier === 'violet').length, spent: sum(bought, i => i.cost || 0),
     boughtNames: bought.map(i => i.name || ''), freeDays: bought.filter(i => i.kind === 'freeday').length,
     monthlySp: 0, maxSpDay: 0, midday: 0, golden: 0, earlyN: 0, lateN: 0, speedrun: false, justInTime: false, hol: new Set(), lucky: false, comeback: false,
     bday: !!p.bdayGift || Object.values(S.days).some(d => d.bday?.[pid]), partyHelper: false, tidyRooms: new Set() };
@@ -2251,7 +2291,7 @@ async function push() {
   pushing = true; sync.status = 'saving'; renderHeader();
   const snapshotAt = S.updatedAt, processed = S.processed.slice();
   try {
-    sync.sha = await remoteWrite(cloudCfg(), S, sync.sha); sync.status = 'ok'; sync.err = ''; sync.syncedAt = snapshotAt;
+    sync.sha = await remoteWrite(cloudCfg(), packGame(S), sync.sha); sync.status = 'ok'; sync.err = ''; sync.syncedAt = snapshotAt;
     tidyInbox(processed); // housemates' events are safely in the game file now
   } catch (e) {
     if (e.conflict) await handleConflict();
@@ -2377,7 +2417,7 @@ async function tidyInbox(processed) {
 
 const EV_LABEL = { done: 'tick off a task', daily: 'tick off an every-day task', undo: 'un-tick a task', claim: 'grab a task', letgo: 'let go of a task',
   trade: 'swap a task', pick: 'pick that task', swapAsk: 'ask for a swap', swapAnswer: 'answer a swap', swapCancel: 'cancel a swap', spClaim: 'grab a special task',
-  spDone: 'finish a special task', spUndo: 'un-tick a special task', spLetgo: 'let go of a special task', challenge: 'tick a challenge', buy: 'buy a reward', use: 'use a reward', hello: 'link their phone', bug: 'report a problem' };
+  spDone: 'finish a special task', spUndo: 'un-tick a special task', spLetgo: 'let go of a special task', challenge: 'tick a challenge', buy: 'buy a reward', wish: 'pick a wish', use: 'use a reward', hello: 'link their phone', bug: 'report a problem' };
 const OK = { ok: true }, nope = why => ({ ok: false, why });
 const grabText = t => t.src === 'daily' ? `grabbed the every-day task “${t.name}”` : `picked up “${t.name}” as an extra`;
 // Why person p can't act on task t right now ('' = they can).
@@ -2476,6 +2516,7 @@ function applyEvent(ev) {
       return setChallenge(p, k, ev.tid, !!ev.on, at, true);
     }
     case 'buy': return buyReward(p, S.rewards.find(r => r.id === ev.rid), k, at, 'i' + ev.id);
+    case 'wish': return setWish(p, ev.rid || null);
     case 'bug': { // a problem on their phone, for Setup → 🐞 Problems
       const x = { id: ev.id, pid: p.id, at, msg: String(ev.msg || '').slice(0, 300), where: String(ev.where || '').slice(0, 120), stack: String(ev.stack || '').slice(0, 300), tab: ev.tab || '', v: ev.v, ua: String(ev.ua || '').slice(0, 160) };
       S.problems = [...(S.problems || []).filter(y => y.id !== x.id), x].slice(-30); return OK;
@@ -2529,14 +2570,22 @@ function setChallenge(p, k, tid, on, at = Date.now(), review = false) {
   }
   return OK;
 }
+// ✦ My wish: one reward someone is saving for. Their card shows how close they are, and buying it clears it.
+const wishOf = p => { const r = p?.wish && S.rewards.find(x => x.id === p.wish); return r && r.on !== false ? r : null; };
+function setWish(p, rid) {
+  if (!rid) { delete p.wish; return OK; }
+  const r = S.rewards.find(x => x.id === rid); if (!r || r.on === false) return nope('that reward isn\'t in the shop');
+  p.wish = rid; return OK;
+}
 function buyReward(p, r, k = todayKey(), at = Date.now(), id = uid()) {
   if (!r || r.on === false) return nope('that reward isn\'t in the shop');
   if (!gateInfo(p.id, k).ok) return nope(`${p.name}'s shop is closed today 🔒`);
   if (stockLeft(r, p.id) <= 0) return nope(r.each ? `${p.name} already had ${r.stock === 1 ? 'theirs' : 'all ' + r.stock}` : 'it\'s sold out');
   if (p.points < r.cost) return nope(`${p.name} needs ${r.cost - p.points} more pts`);
   p.points -= r.cost; consume(r);
-  const item = grantItem(p, r, k, at, id);
-  log(p.id, `bought “${r.name}” for ${r.cost} pts`, '🛍️', at);
+  const item = grantItem(p, r, k, at, id), wished = p.wish === r.id;
+  if (wished) { delete p.wish; item.wish = true; }
+  log(p.id, `bought “${r.name}” for ${r.cost} pts${wished ? ' ✦ a wish come true' : ''}`, '🛍️', at);
   return { ok: true, item };
 }
 const picksWho = r => r.pick ?? /\b(make|pick) someone/i.test(r.name || ''); // 👉 the buyer says who it's for
@@ -2746,15 +2795,25 @@ function popupNews() {
     if (fresh.length) { news.push({ p, list: fresh }); seen[p.id] = [...seen[p.id], ...fresh]; dirty = true; }
   }
   const g = S.goal; if (g && goalPts(g) >= g.target && !(seen.goals || []).includes(g.id)) { goal = g; seen.goals = [...(seen.goals || []), g.id]; dirty = true; }
+  // ✦ a wish that was out of reach and now isn't (on the game master's own device: just their own wish)
+  const wishes = [], wseen = seen.wish || {};
+  for (const p of getMode() === 'cloud' ? who.filter(x => x.gm) : who) {
+    const r = wishOf(p); if (!r) { if (wseen[p.id]) { delete wseen[p.id]; dirty = true; } continue; }
+    const now = r.id + (p.points >= r.cost && stockLeft(r, p.id) > 0 && gateInfo(p.id).ok ? ':ok' : ':short');
+    if (wseen[p.id] === r.id + ':short' && now.endsWith(':ok')) wishes.push({ p, r });
+    if (wseen[p.id] !== now) { wseen[p.id] = now; seen.wish = wseen; dirty = true; }
+  }
   if (dirty) try { store.setItem(key, JSON.stringify(seen)); } catch { /* full */ }
-  if (news.length || goal) newsModal(news, goal);
+  if (news.length || goal || wishes.length) newsModal(news, goal, wishes);
 }
-function newsModal(news, goal) {
+function newsModal(news, goal, wishes = []) {
   const info = n => { const b = BADGES.find(x => x.n === n); return b ? [b.e, b.n, b.d] : ['🏅', n.replace(/^★/, ''), 'A special badge from the game master']; };
   const count = sum(news, x => x.list.length), me1 = isPlayer();
-  openModal(`<div class="center"><div style="font-size:3rem">${goal && !count ? esc(goal.emoji) : '🎉'}</div><h2 style="margin:2px 0 12px">${count ? (me1 ? `You earned ${count === 1 ? 'a badge' : count + ' badges'}!` : count === 1 ? 'A new badge!' : `${count} new badges!`) : 'House goal reached!'}</h2></div>
+  openModal(`<div class="center"><div style="font-size:3rem">${goal && !count ? esc(goal.emoji) : !count && !goal ? '🌠' : '🎉'}</div><h2 style="margin:2px 0 12px">${count ? (me1 ? `You earned ${count === 1 ? 'a badge' : count + ' badges'}!` : count === 1 ? 'A new badge!' : `${count} new badges!`) : goal ? 'House goal reached!' : me1 ? 'Your wish is ready!' : 'A wish is ready!'}</h2></div>
     ${goal ? `<div class="badge"><span class="be">${esc(goal.emoji)}</span><span><b>House goal reached: ${esc(goal.name)}</b><small>${goal.target} pts, all of you together. Time to enjoy it!</small></span></div>` : ''}
     ${news.map(({ p, list }) => `${me1 ? '' : `<div class="sub">${esc(p.emoji)} ${esc(p.name)}</div>`}<div class="badges">${list.map(n => { const [e, nm, d] = info(n); return `<div class="badge"><span class="be">${e}</span><span><b>${esc(nm)}</b><small>${esc(d)}</small></span></div>`; }).join('')}</div>`).join('')}
+    ${wishes.map(({ p, r }) => `<div class="badge"><span class="be">${esc(r.emoji)}</span><span><b>${me1 ? 'Your wish' : esc(p.name) + '\'s wish'}: ${esc(r.name)}</b><small>${r.cost} pts. It's in the shop whenever ${me1 ? 'you\'re' : 'they\'re'} ready ✨</small></span></div>`).join('')}
+    ${wishes.length ? `<button class="btn big sky" data-act="wishShop" data-id="${wishes[0].p.id}" style="width:100%;margin-top:14px">✦ To the shop</button>` : ''}
     <button class="btn big pink" data-act="closeModal" style="width:100%;margin-top:14px">Yay! ✨</button>`, 'newsmodal');
   cheer(0, '🎉');
 }
@@ -2898,8 +2957,20 @@ function lockNudge(p, k) {
 }
 // 🛍️ On your own card: what the shop has for you right now (the same rules as buying).
 const canGet = p => S.rewards.filter(r => r.on !== false && stockLeft(r, p.id) > 0 && p.points >= r.cost);
+function wishHint(p) {
+  const r = wishOf(p); if (!r) return '';
+  const left = stockLeft(r, p.id), g = gateInfo(p.id), short = r.cost - p.points, what = `${esc(r.emoji)} ${esc(r.name)}`;
+  const ready = short <= 0 && left > 0 && g.ok;
+  const line = short > 0 ? `✦ Saving for ${what}: <b>${p.points} / ${r.cost} pts</b> · ${short} to go`
+    : left <= 0 ? `✦ ${what}: you have the points · ${r.refill === 'week' ? 'back next week' : r.refill === 'month' ? 'back next month' : 'sold out for now'}`
+    : !g.ok ? `✦ ${what}: you have the points · your shop is closed today 🔒`
+    : `✦ <b>Your wish is ready:</b> ${what} · ${r.cost} pts. Go get it 🎉`;
+  return `<button class="shophint wish ${ready ? 'ready' : ''}" data-act="wishShop" data-id="${p.id}">${line}${short > 0 ? `<span class="wbar"><i style="width:${Math.round(p.points / r.cost * 100)}%"></i></span>` : ''}</button>`;
+}
 function shopHint(p, k) {
-  if (k !== todayKey() || !gateInfo(p.id).ok) return '';
+  if (k !== todayKey()) return '';
+  const w = wishHint(p); if (w) return w;
+  if (!gateInfo(p.id).ok) return '';
   const n = canGet(p).length;
   return n ? `<button class="shophint" data-act="tab" data-tab="shop">🛍️ <b>${p.points} pts</b>: enough for ${plural(n, 'reward')} in the shop. Treat yourself ✨</button>` : '';
 }
@@ -3039,6 +3110,11 @@ function requestsSection() {
   return `<section class="card"><h3>🤝 Swap requests</h3>${list.map(row).join('')}</section>`;
 }
 
+function wishBox(p, mine) {
+  const r = wishOf(p); if (!r) return '';
+  return `<div class="wishbox"><span class="grow">✦ ${youOr(p) === 'you' ? 'Your' : esc(p.name) + '\'s'} wish: ${esc(r.emoji)} <b>${esc(r.name)}</b> · ${Math.min(p.points, r.cost)} / ${r.cost} pts<span class="wbar"><i style="width:${Math.min(100, Math.round(p.points / r.cost * 100))}%"></i></span></span>
+    ${mine ? `<button class="btn sm" data-act="wish" data-id="${r.id}" aria-label="Clear the wish" title="Clear the wish">✕</button>` : ''}</div>`;
+}
 function viewShop() {
   if (!activePeople().length) return emptyPeople();
   const p = curPerson(), g = gateInfo(p.id), admin = isAdmin(), mine = canAct(p.id);
@@ -3057,23 +3133,24 @@ function viewShop() {
     if (!list.length) return '';
     const lo = Math.min(...list.map(x => x.r.cost)), hi = Math.max(...list.map(x => x.r.cost));
     const canN = g.ok ? list.filter(x => x.left > 0 && x.r.cost <= p.points).length : 0, you = youOr(p) === 'you';
-    const sum = `${plural(list.length, 'reward')} · ${lo === hi ? lo : `${lo}–${hi}`} pts${canN ? ` · ${you ? `${canN} you can buy` : `${esc(p.name)} can buy ${canN}`}` : ''}`;
+    const sum = `${plural(list.length, 'reward')} · ${lo === hi ? lo : `${lo}–${hi}`} pts${canN ? ` · ${you ? `${canN} you can buy` : `${esc(p.name)} can buy ${canN}`}` : ''}${list.some(x => x.r.id === p.wish) ? ` · ✦ ${you ? 'your' : 'their'} wish` : ''}`;
     return `<details class="tier" data-fold="tier-${tier}" ${ui.fold['tier-' + tier] ? 'open' : ''}><summary><span class="grow"><span class="sub tier-head t-${tier}">${TIERS[tier].stars} ${TIERS[tier].label}</span><small class="tsum">${sum}</small></span></summary>` + list.map(({ r, left }) => {
       const short = r.cost - p.points, can = g.ok && left > 0 && short <= 0;
       const when = r.refill === 'week' ? ' this week' : r.refill === 'month' ? ' this month' : '';
       const out = r.each ? `${youOr(p) === 'you' ? 'You' : p.name} had ${r.stock === 1 ? 'one' : 'all ' + r.stock}${when}` : 'Sold out';
       const note = left <= 0 ? `${out}${r.refill !== 'none' ? ` · back ${r.refill === 'week' ? 'next week' : 'next month'}` : ''}` : `${stockText(r, p)}${short > 0 ? ` · ${short} more pts needed` : ''}`;
-      return `<div class="shoprow ${left <= 0 ? 'off' : ''}"><span class="e">${esc(r.emoji)}</span><span class="grow"><b class="small">${esc(r.name)}</b><br><span class="muted small">${esc(note)}</span></span>
-        ${priceTag(r.cost)}${mine ? `<button class="btn sm pink" data-act="buy" data-id="${r.id}" ${can ? '' : 'disabled'}>Buy</button>` : ''}</div>`;
+      const wished = p.wish === r.id;
+      return `<div class="shoprow ${left <= 0 ? 'off' : ''} ${wished ? 'wished' : ''}"><span class="e">${esc(r.emoji)}</span><span class="grow"><b class="small">${esc(r.name)}</b><br><span class="muted small">${wished ? `✦ ${youOr(p) === 'you' ? 'your' : esc(p.name) + '\'s'} wish · ` : ''}${esc(note)}</span></span>
+        ${priceTag(r.cost)}${mine ? `<button class="wishbtn ${wished ? 'on' : ''}" data-act="wish" data-id="${r.id}" aria-label="${wished ? 'Not my wish any more' : 'Make it my wish'}" title="${wished ? 'Not my wish any more' : 'Make it my wish'}">✦</button><button class="btn sm pink" data-act="buy" data-id="${r.id}" ${can ? '' : 'disabled'}>Buy</button>` : ''}</div>`;
     }).join('') + '</details>';
   }).join('');
   return `${personChips(p.id, 'selPerson', true)}
   <section class="card wallet"><div class="row gap">${avatar(p)}<div class="grow"><b>${esc(p.name)}</b><div class="small muted">Points to spend</div></div><div class="bal">${p.points}<small>pts</small></div></div>
-    <div class="gate ${g.ok ? 'ok' : ''}">${esc(gateText(p, g))}</div>${shopLockBtn(p, g)}<button class="wlink" data-act="ptsWhere" data-id="${p.id}">🧾 Where these points come from</button></section>
+    <div class="gate ${g.ok ? 'ok' : ''}">${esc(gateText(p, g))}</div>${shopLockBtn(p, g)}${wishBox(p, mine)}<button class="wlink" data-act="ptsWhere" data-id="${p.id}">🧾 Where these points come from</button></section>
   ${ready.length || past.length ? `<section class="card"><h3>🎒 Ready to use <small>${ready.length}</small></h3>
     ${ready.length ? `<div class="items">${ready.map(itemCard).join('')}</div>` : '<p class="muted small">Nothing waiting to be used.</p>'}
     ${past.length ? `<details style="margin-top:10px"><summary class="small">History</summary>${past.map(i => `<div class="lrow"><span class="e">${esc(i.emoji)}</span><span class="grow small">${esc(i.name)} <span class="muted">· ${statusLabel(i)}${i.for && person(i.for) ? ` 👉 ${esc(person(i.for).name)}` : ''}</span></span></div>`).join('')}</details>` : ''}</section>` : ''}
-  <section class="card"><h3>🛍️ Reward shop <small>tap a price level to open it</small></h3>${shop || '<p class="muted small">No rewards yet.</p>'}
+  <section class="card"><h3>🛍️ Reward shop <small>tap a price level to open it${mine ? ' · ✦ to save up for one' : ''}</small></h3>${shop || '<p class="muted small">No rewards yet.</p>'}
     ${admin ? '<button class="btn sky" data-act="editReward" data-id="" style="margin-top:12px">＋ Add a reward</button>' : ''}</section>`;
 }
 
@@ -4180,6 +4257,17 @@ const A = {
     if (p.points < r.cost) return toast(`${p.name} needs ${r.cost - p.points} more pts`);
     buyModal(r, p);
   },
+  // ✦ tap ✦ on a reward to make it your wish (tap again, or ✕, to clear it)
+  wish: d => {
+    const p = curPerson(); if (!p) return; if (!canAct(p.id)) return toast('👀 View only');
+    const rid = p.wish === d.id ? '' : d.id, r = rid && S.rewards.find(x => x.id === rid), you = youOr(p) === 'you';
+    if (isAdmin()) { const res = setWish(p, rid); if (!res.ok) return toast(res.why); save(); } else if (!dispatch('wish', { rid })) return;
+    toast(r ? `✦ ${you ? 'Your' : p.name + '\'s'} wish: ${r.name}. ${you ? 'Your card shows how close you are' : 'Their card shows how close they are'}` : '✦ Wish cleared');
+  },
+  wishShop: d => {
+    const p = person(d.id), r = wishOf(p); ui.tab = 'shop'; if (p) ui.person = p.id; if (r) ui.fold['tier-' + tierOf(r.cost)] = true;
+    closeModal(); render(); const el = $('.shoprow.wished'); if (el) el.scrollIntoView({ block: 'center' }); else window.scrollTo(0, 0);
+  },
   buyGo: d => {
     const r = S.rewards.find(x => x.id === d.id), p = curPerson(); if (!r || !p || !canAct(p.id)) return closeModal();
     if (isAdmin()) { const res = buyReward(p, r); closeModal(); if (!res.ok) return toast(res.why); save(); celebrate(res.item, p); return; }
@@ -4405,7 +4493,7 @@ const A = {
       if (!res.ok) throw ghErr(res, body);
       const r = await remoteRead(c);
       // A key can often read a public repo without being allowed to save to it, so test a real save now.
-      if (r.missing) { S.updatedAt = Date.now(); sync.sha = await remoteWrite(c, S, null); sync.syncedAt = S.updatedAt; writeLocal(); }
+      if (r.missing) { S.updatedAt = Date.now(); sync.sha = await remoteWrite(c, packGame(S), null); sync.syncedAt = S.updatedAt; writeLocal(); }
       else sync.sha = await remoteWrite(c, r.data, r.sha);
       cloud = c; store.setItem(LS_CLOUD, JSON.stringify(cloud));
       sync.status = 'ok'; sync.err = '';

@@ -523,7 +523,7 @@ const byRoom = list => Object.entries(groupBy(list, t => t.cat || 'Other')).sort
 // 💪 Personal challenges are 0–2: they're for the habit, not the points.
 // [room, name, points, how it comes up (default: lottery)]
 const DEFAULT_TASKS = [
-  ['Kitchen', 'Wash all the dishes in the morning', 2], ['Kitchen', 'Wash all the dishes in the afternoon', 2], ['Kitchen', 'Wash all the dishes at night', 2], ['Kitchen', 'Cook dinner', 3], ['Kitchen', 'Cook lunch', 3], ['Kitchen', 'Make breakfast', 2], ['Kitchen', 'Mop the kitchen floor', 3],
+  ['Kitchen', 'Wash all the dishes in the morning', 2], ['Kitchen', 'Wash all the dishes in the afternoon', 2], ['Kitchen', 'Wash all the dishes at night', 2], ['Kitchen', 'Cook dinner', 2], ['Kitchen', 'Cook lunch', 2], ['Kitchen', 'Make breakfast', 2], ['Kitchen', 'Mop the kitchen floor', 3],
   ['Kitchen', 'Wipe the counters & stove', 2], ['Kitchen', 'Clean the microwave', 2], ['Kitchen', 'Throw out expired food (fridge & pantry)', 2],
   ['Kitchen', 'Sweep the kitchen floor', 1], ['Kitchen', 'Vacuum the kitchen floor', 1], ['Kitchen', 'Put away the clean dishes', 1], ['Kitchen', 'Take out the trash & recycling', 1, 'daily', true],
   ['Dining room', 'Mop the dining room floor', 2], ['Dining room', 'Vacuum the dining room', 1], ['Dining room', 'Sweep the dining room', 1], ['Dining room', 'Wipe the dining table', 1], ['Dining room', 'Dust the dining room', 1],
@@ -700,7 +700,7 @@ const TOPICS = {
   cats: (n, c) => c === 'Cats' || /\bcats?\b|litter|kitty|kitten/i.test(n),
   trash: n => /trash|rubbish|garbage|\bbins?\b|recycl/i.test(n),
   dishes: n => /dish/i.test(n),
-  cook: n => /\bcook|\bmake breakfast/i.test(n), // breakfast is a meal too
+  cook: n => /\bcook|\bmake breakfast/i.test(n) && !/\bafter cooking\b/i.test(n), // breakfast is a meal too; cleaning up after cooking isn't cooking
   floors: n => /\bmop|vacuum|sweep|hoover/i.test(n),
   dust: n => /^dust\b|\bdusting\b/i.test(n),
   laundry: (n, c) => c === 'Laundry' || /laundry|clothes|\biron\b|\bfold/i.test(n),
@@ -905,7 +905,7 @@ const mkReward = ([emoji, name, cost, stock, refill, expiry, kind = 'normal', mi
   ({ id: uid(), emoji, name, cost, stock, refill, expiry, kind, ...(mins ? { mins } : {}), ...(stock != null && !house ? { each: true } : {}), on: true, left: stock, period: null });
 // The game file's version this code writes. Phones put it on what they send, so an older game master app can wait
 // for an update instead of turning down taps on things it doesn't know yet.
-const GAME_V = 27;
+const GAME_V = 28;
 function defaultState() {
   return {
     v: GAME_V, updatedAt: 0, settings: defaultSettings(), people: [],
@@ -986,6 +986,7 @@ function migrate(d) {
   if (v < 25) upgradeToV25(s);
   if (v < 26) upgradeToV26(s);
   if (v < 27) s.v = 27; // v27: ✦ wishes (on each person, nothing to change in the game)
+  if (v < 28) upgradeToV28(s);
   return s;
 }
 // v23: 🏆 the Board's points match the wallet: ± adjustments count on the day they were made, and so do ✨ points
@@ -993,7 +994,7 @@ function migrate(d) {
 // is in the task list (pick it whenever you do it). 🔒 A good day is 75% now, and holidays and birthdays never close
 // a shop. 🎆 New Year tasks for New Year's week, with the holiday ones (Host an activity, Serve the food…) up again,
 // and “Take down the decorations” the week after. 10 new rewards.
-const V23_NY = [['v23ny1', 'New Year', 'Prepare the NYE table', 2], ['v23ny2', 'New Year', 'Cook NYE food', 6], ['v23ny3', 'New Year', 'Bake sweets for New Year', 5],
+const V23_NY = [['v23ny1', 'New Year', 'Prepare the NYE table', 2], ['v23ny2', 'New Year', 'Cook NYE food', 2], ['v23ny3', 'New Year', 'Bake sweets for New Year', 2],
   ['v23ny4', 'New Year', 'Clean up after the party', 3, { each: true }], ['v23ny5', 'Holidays', 'Take down the decorations', 4, { each: true }]];
 const V23_AGAIN = ['v21xmas1', 'v21xmas2', 'v21xmas6', 'v21xmas7', 'v21xmas8', 'v21xmas9']; // dressed up, masitas, clean up after cooking, host, serve, grocery run
 const V23_REWARDS = [['v23r1', 'Make someone go to bed before midnight'], ['v23r2', 'Make someone go phone-free for an hour'], ['v23r3', 'Make someone get 20 minutes of fresh air outside'],
@@ -1134,6 +1135,19 @@ function upgradeToV25(s) {
 // They take its place in the kitchen list and in the draw. Days already drawn keep what they have, and they all count
 // for the 🫧 dishes badges.
 const V26_DISHES = [['v26dish1', 'Wash all the dishes in the morning'], ['v26dish2', 'Wash all the dishes in the afternoon'], ['v26dish3', 'Wash all the dishes at night']];
+// v28: cooking is 2 pts, like breakfast: lunch, dinner, and the holiday food and sweets. Only ones still at their old
+// points change (points you set yourself stay), with their copies not done yet; done ones keep what they earned.
+const V28_COOK = { 'cook dinner': 3, 'cook lunch': 3, 'cook xmas food': 6, 'cook nye food': 6, 'bake sweets for xmas': 5, 'bake sweets for new year': 5 };
+function upgradeToV28(s) {
+  const today = todayKey(), key = x => String(x?.name || '').trim().toLowerCase(), old = x => V28_COOK[key(x)] !== undefined && x.pts === V28_COOK[key(x)];
+  const ids = new Set(), names = new Set();
+  for (const t of s.tasks) if (old(t)) { ids.add(t.id); names.add(key(t)); t.pts = 2; }
+  if (ids.size) {
+    for (const [k, d] of Object.entries(s.days || {})) if (k >= today) for (const t of d.tasks || []) if (t.status !== 'done' && names.has(key(t)) && old(t)) t.pts = 2;
+    for (const x of s.specials || []) if (x.status !== 'done' && (ids.has(x.tid) || names.has(key(x))) && old(x)) x.pts = 2;
+  }
+  s.v = 28;
+}
 function upgradeToV26(s) {
   const i = s.tasks.findIndex(t => t.id === 'dqbbpcawig' && t.name.trim().toLowerCase() === 'wash all the dishes' && (t.mode || 'draw') === 'draw');
   if (i >= 0 && !s.tasks.some(t => V26_DISHES.some(([id]) => t.id === id))) {
@@ -1146,8 +1160,8 @@ function upgradeToV26(s) {
 }
 // v21: 🎄 Christmas tasks, ⭐ specials anyone can grab. “Get dressed up” is 👥 one each, “Clean up after cooking” up
 // to 3 each. They're put up for Christmas week now; any other year, put them up from Today → Special tasks → ＋ Add.
-const V21_XMAS = [['v21xmas1', 'Get dressed up', 2, { each: true }], ['v21xmas2', 'Pick up the masitas', 2], ['v21xmas3', 'Bake sweets for Xmas', 5],
-  ['v21xmas4', 'Cook Xmas food', 6], ['v21xmas5', 'Prepare the Xmas table', 2], ['v21xmas6', 'Clean up after cooking', 2, { each: true, times: 3 }],
+const V21_XMAS = [['v21xmas1', 'Get dressed up', 2, { each: true }], ['v21xmas2', 'Pick up the masitas', 2], ['v21xmas3', 'Bake sweets for Xmas', 2],
+  ['v21xmas4', 'Cook Xmas food', 2], ['v21xmas5', 'Prepare the Xmas table', 2], ['v21xmas6', 'Clean up after cooking', 2, { each: true, times: 3 }],
   ['v21xmas7', 'Host an activity', 7], ['v21xmas8', 'Serve the food', 3], ['v21xmas9', 'Seasonal grocery run', 3]];
 function upgradeToV21(s) {
   const d = parseKey('2026-12-25'); d.setDate(d.getDate() - ((d.getDay() - (s.settings.weekStart ?? 1) + 7) % 7)); // Christmas week (S isn't there yet)

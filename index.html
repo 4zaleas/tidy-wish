@@ -905,7 +905,7 @@ const mkReward = ([emoji, name, cost, stock, refill, expiry, kind = 'normal', mi
   ({ id: uid(), emoji, name, cost, stock, refill, expiry, kind, ...(mins ? { mins } : {}), ...(stock != null && !house ? { each: true } : {}), on: true, left: stock, period: null });
 // The game file's version this code writes. Phones put it on what they send, so an older game master app can wait
 // for an update instead of turning down taps on things it doesn't know yet.
-const GAME_V = 28;
+const GAME_V = 29;
 function defaultState() {
   return {
     v: GAME_V, updatedAt: 0, settings: defaultSettings(), people: [],
@@ -987,6 +987,7 @@ function migrate(d) {
   if (v < 26) upgradeToV26(s);
   if (v < 27) s.v = 27; // v27: ✦ wishes (on each person, nothing to change in the game)
   if (v < 28) upgradeToV28(s);
+  if (v < 29) upgradeToV29(s);
   return s;
 }
 // v23: 🏆 the Board's points match the wallet: ± adjustments count on the day they were made, and so do ✨ points
@@ -1138,6 +1139,20 @@ const V26_DISHES = [['v26dish1', 'Wash all the dishes in the morning'], ['v26dis
 // v28: cooking is 2 pts, like breakfast: lunch, dinner, and the holiday food and sweets. Only ones still at their old
 // points change (points you set yourself stay), with their copies not done yet; done ones keep what they earned.
 const V28_COOK = { 'cook dinner': 3, 'cook lunch': 3, 'cook xmas food': 6, 'cook nye food': 6, 'bake sweets for xmas': 5, 'bake sweets for new year': 5 };
+// v29: Danny had 14 pts too many (added by mistake; 84 → 70), taken off once by the game master's device, like
+// a ± adjustment: on today's Board and in his 🧾 points, with a line in the activity log. Only in the game as it
+// was from 29 Dec on (an older copy, say a backup from before, is left as it was).
+const V29_FROM = Date.UTC(2026, 11, 29, 3); // 29 Dec 2026, 00:00 in Uruguay
+function upgradeToV29(s) {
+  const p = (s.people || []).find(x => x.id === '6vvoctbc8q' && x.name === 'Danny');
+  if (p && !s.fixes?.danny70 && (s.updatedAt || 0) >= V29_FROM) {
+    const n = 14, k = todayKey(), d = s.days[k] ||= { tasks: [], free: {} };
+    p.points -= n; d.adj = { ...d.adj, [p.id]: (d.adj?.[p.id] || 0) - n };
+    (s.log ||= []).unshift({ t: Date.now(), pid: p.id, text: `points adjusted: -${n} pts (points added by mistake)`, icon: '±' });
+    s.fixes = { ...s.fixes, danny70: k };
+  }
+  s.v = 29;
+}
 function upgradeToV28(s) {
   const today = todayKey(), key = x => String(x?.name || '').trim().toLowerCase(), old = x => V28_COOK[key(x)] !== undefined && x.pts === V28_COOK[key(x)];
   const ids = new Set(), names = new Set();
@@ -3727,7 +3742,8 @@ function adjustModal(id) {
   openModal(`${sheetHead('± Adjust ' + esc(p.name))}
     <p class="small muted" style="margin-top:0">Now: ${p.points} pts. Use a negative number to take away.</p>
     <label class="f">Points</label><input id="adj-pts" type="number" value="0">
-    <label class="f">Reason (shows in the activity log)</label><input id="adj-why" maxlength="80" placeholder="e.g. Helped a neighbour move">
+    <label class="f">Reason</label><input id="adj-why" maxlength="80" placeholder="e.g. Helped a neighbour move">
+    <p class="small muted" style="margin:4px 0 0">With a reason it shows in the activity log. Without one it doesn't (say, while you're testing), but it still counts in their points and on the Board.</p>
     <button class="btn big pink" data-act="saveAdjust" data-id="${p.id}" style="width:100%;margin-top:14px">Apply</button>`);
 }
 function badgeModal(id) {
@@ -3981,7 +3997,8 @@ const A = {
     const p = person(d.id), dp = int(val('adj-pts')), why = val('adj-why').trim();
     if (!dp) return closeModal();
     addPoints(p, dp);
-    log(p.id, `points adjusted: ${dp > 0 ? '+' : ''}${dp} pts${why ? ` (${why})` : ''}`, '±');
+    if (why) log(p.id, `points adjusted: ${dp > 0 ? '+' : ''}${dp} pts (${why})`, '±'); // no reason: kept out of the activity log
+    else toast(`${dp > 0 ? '+' : ''}${dp} pts for ${p.name}, not in the activity log`);
     const day = getDay(todayKey()); day.adj = { ...day.adj, [p.id]: (day.adj?.[p.id] || 0) + dp }; // counts on the 🏆 Board too
     closeModal(); save();
   },

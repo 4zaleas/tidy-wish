@@ -504,7 +504,9 @@ const weekOrder = () => [0, 1, 2, 3, 4, 5, 6].map(i => (i + (S.settings.weekStar
 const daysText = t => weekOrder().filter(d => (t.days || []).includes(d)).map(d => WEEKDAYS[d]).join(' · ');
 const isSpecialMode = m => SPECIAL_MODES.includes(m);
 // Personal challenges are worth almost nothing on purpose: they're there for the habit.
-const ptsRange = m => isSpecialMode(m) ? [SPECIAL_MIN, SPECIAL_MAX] : m === 'challenge' ? [0, 2] : [1, MAX_NORMAL];
+// 🧑‍🍳 Cooking that isn't a ⭐ special (lunch, dinner, breakfast…) is at most 2 pts; give ptsRange the name to check.
+const COOK_MAX = 2, isCooking = (name, cat, tpl) => !!name && taskTopics(tpl || null, name, cat || '').includes('cook');
+const ptsRange = (m, name, cat, tpl) => isSpecialMode(m) ? [SPECIAL_MIN, SPECIAL_MAX] : m === 'challenge' ? [0, 2] : [1, isCooking(name, cat, tpl) ? COOK_MAX : MAX_NORMAL];
 const ROOMS = { Kitchen: '🍳', 'Dining room': '🍽️', 'Living room': '🛋️', Bedroom: '🛏️', 'Study room': '💻', Library: '📚', Bathroom: '🪥', Hallway: '🚪', Laundry: '🧺', Inventory: '📋', Errands: '🛒', Cats: '🐈', Plants: '🪴', 'Whole house': '🏠', Challenges: '💪', Christmas: '🎄', 'New Year': '🎆', Holidays: '🎉' };
 const HOME_ROOMS = ['Kitchen', 'Dining room', 'Living room', 'Bedroom', 'Study room', 'Library', 'Bathroom', 'Hallway'];
 // 🧹 A 2-pt “Declutter the …” task for every room of the house (lottery tasks, added in v18).
@@ -905,7 +907,7 @@ const mkReward = ([emoji, name, cost, stock, refill, expiry, kind = 'normal', mi
   ({ id: uid(), emoji, name, cost, stock, refill, expiry, kind, ...(mins ? { mins } : {}), ...(stock != null && !house ? { each: true } : {}), on: true, left: stock, period: null });
 // The game file's version this code writes. Phones put it on what they send, so an older game master app can wait
 // for an update instead of turning down taps on things it doesn't know yet.
-const GAME_V = 29;
+const GAME_V = 30;
 function defaultState() {
   return {
     v: GAME_V, updatedAt: 0, settings: defaultSettings(), people: [],
@@ -988,6 +990,7 @@ function migrate(d) {
   if (v < 27) s.v = 27; // v27: ✦ wishes (on each person, nothing to change in the game)
   if (v < 28) upgradeToV28(s);
   if (v < 29) upgradeToV29(s);
+  if (v < 30) upgradeToV30(s);
   return s;
 }
 // v23: 🏆 the Board's points match the wallet: ± adjustments count on the day they were made, and so do ✨ points
@@ -1143,6 +1146,16 @@ const V28_COOK = { 'cook dinner': 3, 'cook lunch': 3, 'cook xmas food': 6, 'cook
 // a ± adjustment: on today's Board and in his 🧾 points, with a line in the activity log. Only in the game as it
 // was from 29 Dec on (an older copy, say a backup from before, is left as it was).
 const V29_FROM = Date.UTC(2026, 11, 29, 3); // 29 Dec 2026, 00:00 in Uruguay
+// v30: 🧑‍🍳 cooking that isn't a ⭐ special is at most 2 pts (the list, and its copies not done yet); and 📋 picking
+// from the task list can go past the daily 15, which is a suggestion now (a phone on v30 sends picks that a v29 game
+// master's device would refuse, so they wait for it to update).
+function upgradeToV30(s) {
+  const today = todayKey(), tpl = new Map((s.tasks || []).map(t => [t.id, t]));
+  for (const t of s.tasks || []) if (!isSpecialMode(t.mode) && t.mode !== 'challenge' && t.pts > COOK_MAX && isCooking(t.name, t.cat, t)) t.pts = COOK_MAX;
+  for (const [k, d] of Object.entries(s.days || {})) if (k >= today) for (const t of d.tasks || [])
+    if (t.status !== 'done' && t.kind !== 'special' && t.pts > COOK_MAX && isCooking(t.name, t.cat, tpl.get(t.tid))) t.pts = COOK_MAX;
+  s.v = 30;
+}
 function upgradeToV29(s) {
   const p = (s.people || []).find(x => x.id === '6vvoctbc8q' && x.name === 'Danny');
   if (p && !s.fixes?.danny70 && (s.updatedAt || 0) >= V29_FROM) {
@@ -2483,7 +2496,6 @@ function applyEvent(ev) {
       const tpl = S.tasks.find(x => x.id === ev.tid && x.mode === 'draw');
       if (!k || !tpl) return nope('that task isn\'t on the list any more');
       if (tpl.each ? hasMine(k, tpl, p.id) : onBoard(k, tpl.name)) return nope(tpl.each ? 'they already have this one that day' : 'it\'s already on the board that day');
-      if (tpl.pts > pickRoom(k, p.id)) return nope(`it would go over their ${S.settings.cap}-pt limit for the day`);
       getDay(k).tasks.push({ ...mkTask(tpl), id: 'l' + ev.id, who: p.id, kind: 'extra', src: 'list', tid: tpl.id });
       if (tpl.each && !eachLeft(q => hasMine(k, tpl, q)).length) { const o = openEach(k, tpl); if (o) S.days[k].tasks = S.days[k].tasks.filter(x => x !== o); } // 👥 everyone has theirs now
       log(p.id, `picked “${tpl.name}” from the task list`, '📋', at); return OK;
@@ -2925,7 +2937,7 @@ function personDayCard(p, day, k) {
   const allExcused = auto.length > 0 && !counted.length; // every task excused: counts as a perfect day
   const pct = counted.length ? Math.round(doneN / counted.length * 100) : allExcused ? 100 : 0;
   const all = dayTaskList(k).filter(t => t.who === p.id && t.status === 'done');
-  const earned = sum(all, t => t.pts) + sum(paidCh(day.ch?.[p.id]), c => c.pts || 0) + (day.gifts?.[p.id] || 0) + (day.adj?.[p.id] || 0) + (day.bdayPts?.[p.id] || 0);
+  const earned = Math.max(0, sum(all, t => t.pts) + sum(paidCh(day.ch?.[p.id]), c => c.pts || 0) + (day.gifts?.[p.id] || 0) + (day.adj?.[p.id] || 0) + (day.bdayPts?.[p.id] || 0)); // like the Board: 0, not below
   const pend = [...day.tasks, ...S.specials.filter(s => s.doneDay === k)].filter(t => t.who === p.id && t.status === 'done' && t.review === 'pending');
   const pendCh = Object.values(day.ch?.[p.id] || {}).filter(c => c.review === 'pending');
   const waiting = pend.length + pendCh.length, waitPts = sum(pend, t => t.pts) + sum(pendCh, c => c.pts || 0);
@@ -2936,7 +2948,7 @@ function personDayCard(p, day, k) {
   return `<section class="card person ${you ? 'me' : ''}" style="--pc:${esc(p.color)}">
     <div class="phead">${avatar(p)}<div class="grow"><b>${esc(p.name)}</b>${you ? ' <span class="pill">you</span>' : ''}
       <div class="muted small">${free ? (day.bday?.[p.id] ? '🎂 Happy birthday! Free day' : '🌴 Free day!') : `${load + picked}/${st.cap} pts ${picked ? 'drawn & picked' : 'assigned'} · ${allExcused ? 'all excused' : `${doneN}/${counted.length} done`}`}</div></div>
-      <div class="earned">${earned < 0 ? '−' + -earned : '+' + earned}<small>today</small></div>
+      <div class="earned">+${earned}<small>today</small></div>
       ${isAdmin() ? `<button class="icon" data-act="personDayMenu" data-id="${p.id}" aria-label="Options for ${esc(p.name)}">⋯</button>` : ''}</div>
     ${counted.length || allExcused ? `<div class="bar ${good ? 'good' : ''}"><i style="width:${pct}%"></i><span>${pct}%${allExcused ? ' · all excused, perfect day 💯' : good ? ' · good day ✓' : ''}</span></div>` : ''}
     ${auto.map(t => taskRow(t, k)).join('') || (free || extra.length || routine.length || sps.length ? '' : '<p class="muted small">No tasks yet.</p>')}
@@ -3010,7 +3022,7 @@ function pickButton(k, p) {
     const open = (S.days[k]?.tasks || []).filter(t => !t.who && t.src !== 'daily').length;
     return open ? `<button class="btn ${none ? 'sky' : ''} pickbtn" data-act="goGrabs">🫧 ${none ? 'No tasks? Grab one from Up for grabs' : 'Grab more from Up for grabs'}<small>${plural(open, 'task')} waiting</small></button>` : '';
   }
-  return `<button class="btn ${none ? 'sky' : ''} pickbtn" data-act="pPickList" data-k="${k}">📋 ${none ? 'No tasks? Pick one from the task list' : 'Pick another task from the list'}<small>${room > 0 ? `room for ${room} more pts today` : `full for today (${S.settings.cap} pts)`}</small></button>`;
+  return `<button class="btn ${none ? 'sky' : ''} pickbtn" data-act="pPickList" data-k="${k}">📋 ${none ? 'No tasks? Pick one from the task list' : 'Pick another task from the list'}<small>${room > 0 ? `${room} more pts to reach the ${S.settings.cap} suggested today` : `${S.settings.cap} pts reached today: more is a bonus`}</small></button>`;
 }
 const hasCardTasks = (k, pid) => (S.days[k]?.tasks || []).some(t => t.who === pid && t.src !== 'daily');
 // 📋 The whole lottery list, to pick from. It goes on their own card: tick, the game master checks, points.
@@ -3019,10 +3031,10 @@ function pickModal(k) {
   const room = pickRoom(k, p.id), cap = S.settings.cap, all = lotteryTasks();
   const list = all.filter(t => t.each ? !hasMine(k, t, p.id) : !onBoard(k, t.name)), hidden = all.length - list.length;
   const rows = byRoom(list).map(([c, ts]) => `<div class="sub">${esc(roomLabel(c))}</div>${ts.sort((a, b) => b.pts - a.pts || a.name.localeCompare(b.name)).map(t =>
-    `<div class="lrow"><span class="grow small"><b>${esc(t.name)}</b></span><span class="pts">${t.pts}</span><button class="btn sm sage" data-act="pPick" data-k="${k}" data-id="${t.id}" ${t.pts > room ? 'disabled' : ''}>🙋 Pick</button></div>`).join('')}`).join('');
+    `<div class="lrow"><span class="grow small"><b>${esc(t.name)}</b></span><span class="pts">${t.pts}</span><button class="btn sm sage" data-act="pPick" data-k="${k}" data-id="${t.id}">🙋 Pick</button></div>`).join('')}`).join('');
   openModal(`${sheetHead('📋 Pick from the task list')}
-    <p class="small" style="margin-top:0">Anything from the lottery list. It goes on your card and works like the rest: tick it, the game master checks, you get the points. Drawn tasks plus picked ones can add up to ${cap} pts a day.</p>
-    <p class="note" style="margin:0 0 6px">${room > 0 ? `You have room for <b>${room} more pts</b> on ${esc(fmtShort(k))}.` : `Your card is full for ${esc(fmtShort(k))}. You can still grab from 🫧 Up for grabs, 🔁 Every day and ⭐ Special tasks.`}</p>
+    <p class="small" style="margin-top:0">Anything from the lottery list. It goes on your card and works like the rest: tick it, the game master checks, you get the points. About ${cap} pts a day (drawn plus picked) is a good day's work, but you can pick as many as you like.</p>
+    <p class="note" style="margin:0 0 6px">${room > 0 ? `<b>${room} more pts</b> gets you to the ${cap} suggested for ${esc(fmtShort(k))}.` : `You've reached the ${cap} suggested for ${esc(fmtShort(k))}. Anything more is a bonus ✨`}</p>
     ${rows || '<p class="muted">Everything on the list is already on the board.</p>'}
     ${hidden ? `<p class="small muted" style="margin:10px 0 0">${plural(hidden, 'task')} already on the board that day ${hidden === 1 ? 'is' : 'are'} hidden. If one's in 🫧 Up for grabs, grab it there.</p>` : ''}`);
 }
@@ -3245,7 +3257,7 @@ function viewSetup() {
   const removed = S.people.filter(p => p.active === false);
   const removedRows = removed.map(p => `<div class="lrow">${avatar(p, true)}<span class="grow"><b>${esc(p.name)}</b><br><span class="small muted">${p.points} pts kept</span></span><button class="btn sm sage" data-act="restorePerson" data-id="${p.id}">Bring back</button><button class="icon sm" data-act="deletePerson" data-id="${p.id}" aria-label="Delete ${esc(p.name)} forever">🗑️</button></div>`).join('');
   const stepper = t => {
-    const [lo, hi] = ptsRange(t.mode);
+    const [lo, hi] = ptsRange(t.mode, t.name, t.cat, t);
     return `<span class="stepper"><button class="icon sm" data-act="tplPts" data-id="${t.id}" data-d="-1" ${t.pts <= lo ? 'disabled' : ''} aria-label="Fewer points">−</button><span class="pts">${t.pts}</span><button class="icon sm" data-act="tplPts" data-id="${t.id}" data-d="1" ${t.pts >= hi ? 'disabled' : ''} aria-label="More points">+</button></span>`;
   };
   const tplRow = t => `<div class="lrow"><span class="grow small"><b>${esc(t.name)}</b>${t.each ? ' <span title="One each: everyone can do it once">👥</span>' : ''}${t.mode === 'manual' && t.hol?.on?.length ? ` <span title="Goes up by itself for these holidays">${t.hol.on.map(h => HOLIDAYS[h]?.[0] || '').join('')}</span>` : ''}${t.badge ? ` <small class="muted" title="Counts toward this badge theme">🏅 ${esc(t.badge === 'none' ? 'no badge theme' : (TOPIC_LABELS[t.badge] || '').replace(/^\S+\s/, ''))}</small>` : ''}${t.mode === 'weekdays' ? ` <small class="muted">📅 ${esc(daysText(t) || 'no days picked')}</small>` : ''}${dailyOwner(t) ? whoTag(person(t.owner)) : ''}</span>${stepper(t)}<button class="icon sm" data-act="editTpl" data-id="${t.id}" aria-label="Edit ${esc(t.name)}">✏️</button><button class="icon sm" data-act="delTpl" data-id="${t.id}" aria-label="Remove ${esc(t.name)}">🗑️</button></div>`;
@@ -3299,7 +3311,7 @@ function viewSetup() {
     ${rewardRows}</details>
   <details class="card setsec" ${open('rules')} data-sec="rules"><summary>📏 House rules</summary>
     <div class="grid2">
-      <div><label class="f">Max assigned pts / person / day</label><input id="s-cap" type="number" min="1" value="${st.cap}"></div>
+      <div><label class="f">Suggested pts / person / day <span class="muted small">(the draw fills up to it; anyone can do more)</span></label><input id="s-cap" type="number" min="1" value="${st.cap}"></div>
       <div><label class="f">Week starts on</label><select id="s-wk"><option value="1" ${st.weekStart === 1 ? 'selected' : ''}>Monday</option><option value="0" ${st.weekStart === 0 ? 'selected' : ''}>Sunday</option></select></div>
     </div>
     <div class="sub">🔒 Shop lock</div>
@@ -3376,7 +3388,7 @@ function rulesCard() {
   return `<section class="card"><h3>📏 How it works</h3><ul class="small rules">
     <li>🎱 Each day everyone gets up to ${st.cap} pts of tasks from the lottery (or the game master assigns them).</li>
     <li>✅ Tick off your tasks when they're done. The game master checks them (⏳): the points come in once they're approved, and a task that isn't really done goes back on your list.</li>
-    <li>🙋 Want more? Grab tasks from 🫧 Up for grabs (after the draw, every task nobody got is there), 🔁 Every day and ⭐ Special tasks. On days without a draw, pick any task from the 📋 task list (drawn plus picked tasks fit under the daily limit). They go on your own list, and work the same way: tick, check, points. 💪 Personal challenges are tiny bonuses.</li>
+    <li>🙋 Want more? ${st.cap} pts a day is a suggestion, not a limit. Grab tasks from 🫧 Up for grabs (after the draw, every task nobody got is there), 🔁 Every day and ⭐ Special tasks. On days without a draw, pick any task from the 📋 task list (drawn plus picked tasks fit under the daily limit). They go on your own list, and work the same way: tick, check, points. 💪 Personal challenges are tiny bonuses.</li>
     <li>🤝 Swapping with a housemate is free: ask, and they say yes or no. Taking a task worth the same or more from Up for grabs is free too.</li>
     <li>🫳 Letting go of an assigned task (or taking a smaller one): small tasks once every ${plural(st.swapSmallDays, 'day')}, big ones (${st.bigFrom}+ pts) once every ${plural(st.swapBigDays, 'day')}. ${isPlayer() && person(me())?.gm ? 'You\'re the game master 👑: no wait for you.' : 'The game master 👑 can let go anytime, of their own tasks or for anyone, and that never uses anyone\'s turn.'}</li>
     ${st.lockDays > 0 ? (isPlayer() && person(me())?.noLock ? '<li>🔓 Your shop never closes: the game master switched the shop lock off for you.</li>'
@@ -3532,7 +3544,7 @@ function taskMenu(k, id) {
       <div class="row gap wrap" style="margin-top:8px"><button class="btn sm pink" data-act="saveDayTask" data-k="${k}" data-id="${t.id}">Save</button></div>
       <p class="small muted" style="margin:6px 0 0">This changes only this copy on ${esc(fmtShort(k))}. To change it for good, edit it in ⚙️ Setup → Tasks.</p></details>
     <label class="f">Points for this task today</label>
-    <div class="row gap"><span class="stepper"><button class="icon" data-act="dayTaskPts" data-k="${k}" data-id="${t.id}" data-d="-1" ${t.pts <= 1 ? 'disabled' : ''} aria-label="Fewer points">−</button><span class="pts" style="font-size:1.1rem">${t.pts}</span><button class="icon" data-act="dayTaskPts" data-k="${k}" data-id="${t.id}" data-d="1" ${t.pts >= MAX_NORMAL && t.kind !== 'special' ? 'disabled' : ''} aria-label="More points">+</button></span><span class="small muted">To change it for good, use ⚙️ Setup → Tasks.</span></div>
+    <div class="row gap"><span class="stepper"><button class="icon" data-act="dayTaskPts" data-k="${k}" data-id="${t.id}" data-d="-1" ${t.pts <= 1 ? 'disabled' : ''} aria-label="Fewer points">−</button><span class="pts" style="font-size:1.1rem">${t.pts}</span><button class="icon" data-act="dayTaskPts" data-k="${k}" data-id="${t.id}" data-d="1" ${t.kind !== 'special' && t.pts >= (isCooking(t.name, t.cat, S.tasks.find(x => x.id === t.tid)) ? COOK_MAX : MAX_NORMAL) ? 'disabled' : ''} aria-label="More points">+</button></span><span class="small muted">To change it for good, use ⚙️ Setup → Tasks.</span></div>
     <div class="row gap wrap" style="margin-top:12px">
       ${t.who && !daily ? `<button class="btn" data-act="excuseTask" data-k="${k}" data-id="${t.id}">${t.status === 'excused' ? '↩ Un-excuse' : '🙅 Excuse (doesn\'t count)'}</button>` : ''}
       <button class="btn danger" data-act="delTask" data-k="${k}" data-id="${t.id}">Delete</button></div>`);
@@ -3757,7 +3769,7 @@ const opts = (obj, cur) => Object.entries(obj).map(([k, l]) => `<option value="$
 function tplModal(id, mode0) {
   const t = S.tasks.find(x => x.id === id) || { id: '', name: '', pts: isSpecialMode(mode0) ? SPECIAL_DEF : 2, cat: '', mode: MODES[mode0] ? mode0 : 'draw' };
   const cats = [...new Set([...Object.keys(ROOMS), ...S.tasks.map(x => x.cat).filter(Boolean)])];
-  const [lo, hi] = ptsRange(t.mode);
+  const [lo, hi] = ptsRange(t.mode, t.name, t.cat, t);
   openModal(`${sheetHead(t.id ? 'Edit task' : 'New task')}
     <label class="f">Task</label><input id="tp-name" value="${esc(t.name)}" maxlength="60" placeholder="e.g. Clean the balcony" data-input="tpTopic">
     <label class="f">How does it come up?</label><select id="tp-mode" data-change="tpMode" data-was="${t.mode}">${opts(MODES, t.mode)}</select>
@@ -4014,7 +4026,7 @@ const A = {
   openDraw: () => openDraw(),
   drawPresent: d => { ui.draw.present[d.id] = !ui.draw.present[d.id]; renderDraw(); },
   drawAddCustom: () => {
-    const name = val('dc-name').trim(), pts = clamp(int(val('dc-pts'), 1), 1, MAX_NORMAL);
+    const name = val('dc-name').trim(), pts = clamp(int(val('dc-pts'), 1), 1, isCooking(name) ? COOK_MAX : MAX_NORMAL);
     if (!name) return toast('Type the task first');
     ui.draw.custom.push({ id: uid(), name, pts, cat: 'One-off' });
     if ($('#dc-save').checked) S.tasks.push({ id: uid(), name, pts, cat: 'Custom', mode: 'draw' });
@@ -4047,7 +4059,7 @@ const A = {
   asTo: d => { ui.assign.to = d.id; renderAssign(); },
   asKind: d => { ui.assign.kind = d.v; renderAssign(); },
   asAdd: () => {
-    const name = val('as-name').trim(), pts = clamp(int(val('as-pts'), 2), 1, MAX_NORMAL);
+    const name = val('as-name').trim(), pts = clamp(int(val('as-pts'), 2), 1, isCooking(name) ? COOK_MAX : MAX_NORMAL);
     if (!name) return toast('Type the task first');
     ui.assign.custom.push({ id: uid(), name, pts, cat: 'One-off' }); renderAssign();
   },
@@ -4115,9 +4127,9 @@ const A = {
   taskMenu: d => taskMenu(d.k, d.id),
   dayTaskPts: d => {
     const t = findTask(d.k, d.id); if (!t) return;
-    const hi = t.kind === 'special' ? SPECIAL_MAX : MAX_NORMAL;
-    const next = clamp(t.pts + int(d.d), 1, hi); if (next === t.pts) return;
-    if (t.kind === 'auto' && t.who && autoLoad(d.k, t.who, t.id) + next > S.settings.cap) return toast(`That would go over ${person(t.who).name}'s ${S.settings.cap}-pt limit`);
+    const hi = t.kind === 'special' ? SPECIAL_MAX : isCooking(t.name, t.cat, S.tasks.find(x => x.id === t.tid)) ? COOK_MAX : MAX_NORMAL;
+    const next = clamp(t.pts + int(d.d), 1, hi); if (next === t.pts) { if (hi === COOK_MAX && int(d.d) > 0) toast(`🧑‍🍳 Cooking is at most ${COOK_MAX} pts`); return; }
+    if (t.kind === 'auto' && t.who && autoLoad(d.k, t.who, t.id) + next > S.settings.cap) toast(`${person(t.who).name} is over the ${S.settings.cap} pts suggested for a day now (that's fine)`);
     const p = person(t.who);
     if (t.status === 'done' && t.review !== 'pending' && p) addPoints(p, next - t.pts); // a tick waiting for a check pays the new amount when approved
     t.pts = next; save(); taskMenu(d.k, d.id);
@@ -4348,15 +4360,15 @@ const A = {
   editTpl: d => tplModal(d.id, d.mode),
   tplPts: d => {
     const t = S.tasks.find(x => x.id === d.id); if (!t) return;
-    t.pts = clamp(t.pts + int(d.d), ...ptsRange(t.mode)); refreshInstances(t); ui.setupOpen.tasks = true; save();
+    t.pts = clamp(t.pts + int(d.d), ...ptsRange(t.mode, t.name, t.cat, t)); refreshInstances(t); ui.setupOpen.tasks = true; save();
   },
   saveTpl: d => {
     const name = val('tp-name').trim(); if (!name) return toast('Name the task');
-    const mode = MODES[val('tp-mode')] ? val('tp-mode') : 'draw', [lo, hi] = ptsRange(mode);
+    const bd0 = val('tp-badge'), mode = MODES[val('tp-mode')] ? val('tp-mode') : 'draw', [lo, hi] = ptsRange(mode, name, val('tp-cat').trim(), { badge: bd0 || undefined });
     const raw = int(val('tp-pts'), lo), pts = clamp(raw, lo, hi);
     const days = [...document.querySelectorAll('.tp-day:checked')].map(x => int(x.value, 0));
     if (mode === 'weekdays' && !days.length) return toast('Pick at least one day');
-    if (pts !== raw) toast(isSpecialMode(mode) ? `⭐ Specials are ${lo}–${hi} pts, so it's ${pts}` : `Everyday tasks go up to ${hi} pts. Make it a ⭐ special for bigger jobs.`);
+    const clampNote = pts === raw ? '' : isSpecialMode(mode) ? `⭐ Specials are ${lo}–${hi} pts, so it's ${pts}` : hi === COOK_MAX ? `🧑‍🍳 Cooking is at most ${COOK_MAX} pts (unless it's a ⭐ special), so it's ${pts}` : `Everyday tasks go up to ${hi} pts. Make it a ⭐ special for bigger jobs.`;
     const data = { name, pts, cat: val('tp-cat').trim() || 'Other', mode };
     let t = S.tasks.find(x => x.id === d.id);
     const isNew = !t, now = $('#tp-today')?.value || 'no', owner = routineMode(mode) && person(val('tp-owner')) ? val('tp-owner') : null;
@@ -4376,7 +4388,7 @@ const A = {
       log(p ? p.id : null, p ? `got “${name}” from the game master` : `“${name}” put up for grabs`, '✋');
       msg = p ? `“${name}” added and given to ${p.name} ✋` : `“${name}” added and put up for grabs 🫧`;
     }
-    ui.setupOpen.tasks = true; ui.setupOpen['m-' + mode] = true; closeModal(); save(); toast(msg);
+    ui.setupOpen.tasks = true; ui.setupOpen['m-' + mode] = true; closeModal(); save(); toast(clampNote ? `${msg} · ${clampNote}` : msg);
   },
   delTpl: d => {
     const i = S.tasks.findIndex(t => t.id === d.id); if (i < 0) return;
@@ -4672,7 +4684,7 @@ const C = { // change handlers
   drawSel: el => { ui.draw.sel[el.dataset.id] = el.checked; $('#drawsum').innerHTML = drawSummary(); },
   asSel: el => { ui.assign.sel[el.dataset.id] = el.checked; $('#assum').innerHTML = assignSummary(); },
   tpMode: el => {
-    const [lo, hi] = ptsRange(el.value), pts = $('#tp-pts');
+    const [lo, hi] = ptsRange(el.value, val('tp-name'), val('tp-cat').trim(), { badge: val('tp-badge') || undefined }), pts = $('#tp-pts');
     pts.min = lo; pts.max = hi; pts.value = isSpecialMode(el.value) && !isSpecialMode(el.dataset.was || 'draw') ? SPECIAL_DEF : clamp(int(pts.value, lo), lo, hi); $('#tp-range').textContent = `(${lo}–${hi})`;
     el.dataset.was = el.value;
     const w = $('#tp-today-wrap'); if (w) w.hidden = el.value !== 'draw';
@@ -4700,7 +4712,8 @@ const I = { // input handlers
   },
   rwTouch: el => { el.dataset.touched = '1'; I.rwEffort(); },
   gpName: el => { if (ui.give) ui.give.name = el.value; },
-  tpTopic: () => { const o = $('#tp-badge option[value=""]'); if (o) o.textContent = autoTopicText(val('tp-name'), val('tp-cat').trim()); },
+  tpTopic: () => { const o = $('#tp-badge option[value=""]'); if (o) o.textContent = autoTopicText(val('tp-name'), val('tp-cat').trim());
+    const m = $('#tp-mode'), pts = $('#tp-pts'); if (m && pts) { const [lo, hi] = ptsRange(m.value, val('tp-name'), val('tp-cat').trim(), { badge: val('tp-badge') || undefined }); pts.min = lo; pts.max = hi; $('#tp-range').textContent = `(${lo}–${hi})`; } },
   rwEffort: () => { const e = $('#rw-eff'); if (e) e.textContent = effortText(Math.max(1, int(val('rw-c'), 1))); },
 };
 

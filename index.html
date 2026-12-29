@@ -1803,6 +1803,7 @@ function recapCard() {
   const t = todayKey(), ws = weekStartKey(t);
   if (ui.date !== t || t > addDays(ws, 1) || store.getItem(LS_RECAP) === ws) return '';
   const from = addDays(ws, -7), to = addDays(ws, -1), st = rangeStats(from, to), ppl = activePeople();
+  for (const x of Object.values(st)) x.pts = Math.max(0, x.pts); // like the Board: 0, not below
   const tasks = sum(ppl, p => st[p.id].done); if (!tasks) return '';
   const pts = sum(ppl, p => st[p.id].pts), max = Math.max(...ppl.map(p => st[p.id].done)), mvp = ppl.filter(p => st[p.id].done === max);
   const mv = weeklyMVPs(), before = mv.filter(m => m.week < from);
@@ -3174,6 +3175,7 @@ function viewBoard() {
   const lw = addDays(weekStartKey(t), -7);
   const [from, to, label] = ui.board === 'today' ? [t, t, 'today'] : ui.board === 'week' ? [weekStartKey(t), weekEndKey(t), 'this week'] : ui.board === 'last' ? [lw, addDays(lw, 6), 'last week'] : ['0000', '9999', S.season > 1 ? `season ${S.season}` : 'all time'];
   const stats = rangeStats(from, to);
+  for (const x of Object.values(stats)) x.pts = Math.max(0, x.pts); // points taken off in a week can outweigh what was earned: it shows 0, not −1
   const ranked = activePeople().map(p => ({ p, s: stats[p.id] })).sort((a, b) => b.s.done - a.s.done || b.s.pts - a.s.pts);
   const medals = ['🥇', '🥈', '🥉'];
   const mvps = weeklyMVPs();

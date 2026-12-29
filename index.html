@@ -504,9 +504,7 @@ const weekOrder = () => [0, 1, 2, 3, 4, 5, 6].map(i => (i + (S.settings.weekStar
 const daysText = t => weekOrder().filter(d => (t.days || []).includes(d)).map(d => WEEKDAYS[d]).join(' · ');
 const isSpecialMode = m => SPECIAL_MODES.includes(m);
 // Personal challenges are worth almost nothing on purpose: they're there for the habit.
-// 🧑‍🍳 Cooking that isn't a ⭐ special (lunch, dinner, breakfast…) is at most 2 pts; give ptsRange the name to check.
-const COOK_MAX = 2, isCooking = (name, cat, tpl) => !!name && taskTopics(tpl || null, name, cat || '').includes('cook');
-const ptsRange = (m, name, cat, tpl) => isSpecialMode(m) ? [SPECIAL_MIN, SPECIAL_MAX] : m === 'challenge' ? [0, 2] : [1, isCooking(name, cat, tpl) ? COOK_MAX : MAX_NORMAL];
+const ptsRange = m => isSpecialMode(m) ? [SPECIAL_MIN, SPECIAL_MAX] : m === 'challenge' ? [0, 2] : [1, MAX_NORMAL];
 const ROOMS = { Kitchen: '🍳', 'Dining room': '🍽️', 'Living room': '🛋️', Bedroom: '🛏️', 'Study room': '💻', Library: '📚', Bathroom: '🪥', Hallway: '🚪', Laundry: '🧺', Inventory: '📋', Errands: '🛒', Cats: '🐈', Plants: '🪴', 'Whole house': '🏠', Challenges: '💪', Christmas: '🎄', 'New Year': '🎆', Holidays: '🎉' };
 const HOME_ROOMS = ['Kitchen', 'Dining room', 'Living room', 'Bedroom', 'Study room', 'Library', 'Bathroom', 'Hallway'];
 // 🧹 A 2-pt “Declutter the …” task for every room of the house (lottery tasks, added in v18).
@@ -907,7 +905,7 @@ const mkReward = ([emoji, name, cost, stock, refill, expiry, kind = 'normal', mi
   ({ id: uid(), emoji, name, cost, stock, refill, expiry, kind, ...(mins ? { mins } : {}), ...(stock != null && !house ? { each: true } : {}), on: true, left: stock, period: null });
 // The game file's version this code writes. Phones put it on what they send, so an older game master app can wait
 // for an update instead of turning down taps on things it doesn't know yet.
-const GAME_V = 30;
+const GAME_V = 31;
 function defaultState() {
   return {
     v: GAME_V, updatedAt: 0, settings: defaultSettings(), people: [],
@@ -991,6 +989,7 @@ function migrate(d) {
   if (v < 28) upgradeToV28(s);
   if (v < 29) upgradeToV29(s);
   if (v < 30) upgradeToV30(s);
+  if (v < 31) upgradeToV31(s);
   return s;
 }
 // v23: 🏆 the Board's points match the wallet: ± adjustments count on the day they were made, and so do ✨ points
@@ -998,7 +997,7 @@ function migrate(d) {
 // is in the task list (pick it whenever you do it). 🔒 A good day is 75% now, and holidays and birthdays never close
 // a shop. 🎆 New Year tasks for New Year's week, with the holiday ones (Host an activity, Serve the food…) up again,
 // and “Take down the decorations” the week after. 10 new rewards.
-const V23_NY = [['v23ny1', 'New Year', 'Prepare the NYE table', 2], ['v23ny2', 'New Year', 'Cook NYE food', 2], ['v23ny3', 'New Year', 'Bake sweets for New Year', 2],
+const V23_NY = [['v23ny1', 'New Year', 'Prepare the NYE table', 2], ['v23ny2', 'New Year', 'Cook NYE food', 6], ['v23ny3', 'New Year', 'Bake sweets for New Year', 5],
   ['v23ny4', 'New Year', 'Clean up after the party', 3, { each: true }], ['v23ny5', 'Holidays', 'Take down the decorations', 4, { each: true }]];
 const V23_AGAIN = ['v21xmas1', 'v21xmas2', 'v21xmas6', 'v21xmas7', 'v21xmas8', 'v21xmas9']; // dressed up, masitas, clean up after cooking, host, serve, grocery run
 const V23_REWARDS = [['v23r1', 'Make someone go to bed before midnight'], ['v23r2', 'Make someone go phone-free for an hour'], ['v23r3', 'Make someone get 20 minutes of fresh air outside'],
@@ -1139,22 +1138,26 @@ function upgradeToV25(s) {
 // They take its place in the kitchen list and in the draw. Days already drawn keep what they have, and they all count
 // for the 🫧 dishes badges.
 const V26_DISHES = [['v26dish1', 'Wash all the dishes in the morning'], ['v26dish2', 'Wash all the dishes in the afternoon'], ['v26dish3', 'Wash all the dishes at night']];
-// v28: cooking is 2 pts, like breakfast: lunch, dinner, and the holiday food and sweets. Only ones still at their old
-// points change (points you set yourself stay), with their copies not done yet; done ones keep what they earned.
-const V28_COOK = { 'cook dinner': 3, 'cook lunch': 3, 'cook xmas food': 6, 'cook nye food': 6, 'bake sweets for xmas': 5, 'bake sweets for new year': 5 };
+// v28: everyday cooking is 2 pts, like breakfast: lunch and dinner. Only ones still at their old points change (points
+// you set yourself stay), with their copies not done yet; done ones keep what they earned. Nothing locks it at 2.
+const V28_COOK = { 'cook dinner': 3, 'cook lunch': 3 }; // the ⭐ holiday cooking specials were here too until v31 put them back
 // v29: Danny had 14 pts too many (added by mistake; 84 → 70), taken off once by the game master's device, like
 // a ± adjustment: on today's Board and in his 🧾 points, with a line in the activity log. Only in the game as it
 // was from 29 Dec on (an older copy, say a backup from before, is left as it was).
 const V29_FROM = Date.UTC(2026, 11, 29, 3); // 29 Dec 2026, 00:00 in Uruguay
-// v30: 🧑‍🍳 cooking that isn't a ⭐ special is at most 2 pts (the list, and its copies not done yet); and 📋 picking
-// from the task list can go past the daily 15, which is a suggestion now (a phone on v30 sends picks that a v29 game
-// master's device would refuse, so they wait for it to update).
-function upgradeToV30(s) {
-  const today = todayKey(), tpl = new Map((s.tasks || []).map(t => [t.id, t]));
-  for (const t of s.tasks || []) if (!isSpecialMode(t.mode) && t.mode !== 'challenge' && t.pts > COOK_MAX && isCooking(t.name, t.cat, t)) t.pts = COOK_MAX;
-  for (const [k, d] of Object.entries(s.days || {})) if (k >= today) for (const t of d.tasks || [])
-    if (t.status !== 'done' && t.kind !== 'special' && t.pts > COOK_MAX && isCooking(t.name, t.cat, tpl.get(t.tid))) t.pts = COOK_MAX;
-  s.v = 30;
+// v30: 📋 picking from the task list can go past the daily 15, which is a suggestion now (a phone on v30 sends picks
+// that a v29 game master's device would refuse, so they wait for it to update). Nothing to change in the game.
+function upgradeToV30(s) { s.v = 30; }
+// v31: ⭐ the holiday cooking specials go back to their points from before v28 (only everyday cooking is 2): Cook Xmas
+// food and Cook NYE food 6, both Bake sweets 5. Only ones still at the 2 v28 gave them (points you set since stay),
+// with their copies not done yet; done ones keep what they earned.
+const V31_SPECIALS = { v21xmas3: 5, v21xmas4: 6, v23ny2: 6, v23ny3: 5 };
+function upgradeToV31(s) {
+  for (const t of s.tasks || []) if (V31_SPECIALS[t.id] && isSpecialMode(t.mode) && t.pts === 2) {
+    t.pts = V31_SPECIALS[t.id];
+    for (const x of s.specials || []) if (x.tid === t.id && x.status !== 'done' && x.pts === 2) x.pts = t.pts;
+  }
+  s.v = 31;
 }
 function upgradeToV29(s) {
   const p = (s.people || []).find(x => x.id === '6vvoctbc8q' && x.name === 'Danny');
@@ -1188,8 +1191,8 @@ function upgradeToV26(s) {
 }
 // v21: 🎄 Christmas tasks, ⭐ specials anyone can grab. “Get dressed up” is 👥 one each, “Clean up after cooking” up
 // to 3 each. They're put up for Christmas week now; any other year, put them up from Today → Special tasks → ＋ Add.
-const V21_XMAS = [['v21xmas1', 'Get dressed up', 2, { each: true }], ['v21xmas2', 'Pick up the masitas', 2], ['v21xmas3', 'Bake sweets for Xmas', 2],
-  ['v21xmas4', 'Cook Xmas food', 2], ['v21xmas5', 'Prepare the Xmas table', 2], ['v21xmas6', 'Clean up after cooking', 2, { each: true, times: 3 }],
+const V21_XMAS = [['v21xmas1', 'Get dressed up', 2, { each: true }], ['v21xmas2', 'Pick up the masitas', 2], ['v21xmas3', 'Bake sweets for Xmas', 5],
+  ['v21xmas4', 'Cook Xmas food', 6], ['v21xmas5', 'Prepare the Xmas table', 2], ['v21xmas6', 'Clean up after cooking', 2, { each: true, times: 3 }],
   ['v21xmas7', 'Host an activity', 7], ['v21xmas8', 'Serve the food', 3], ['v21xmas9', 'Seasonal grocery run', 3]];
 function upgradeToV21(s) {
   const d = parseKey('2026-12-25'); d.setDate(d.getDate() - ((d.getDay() - (s.settings.weekStart ?? 1) + 7) % 7)); // Christmas week (S isn't there yet)
@@ -3257,7 +3260,7 @@ function viewSetup() {
   const removed = S.people.filter(p => p.active === false);
   const removedRows = removed.map(p => `<div class="lrow">${avatar(p, true)}<span class="grow"><b>${esc(p.name)}</b><br><span class="small muted">${p.points} pts kept</span></span><button class="btn sm sage" data-act="restorePerson" data-id="${p.id}">Bring back</button><button class="icon sm" data-act="deletePerson" data-id="${p.id}" aria-label="Delete ${esc(p.name)} forever">🗑️</button></div>`).join('');
   const stepper = t => {
-    const [lo, hi] = ptsRange(t.mode, t.name, t.cat, t);
+    const [lo, hi] = ptsRange(t.mode);
     return `<span class="stepper"><button class="icon sm" data-act="tplPts" data-id="${t.id}" data-d="-1" ${t.pts <= lo ? 'disabled' : ''} aria-label="Fewer points">−</button><span class="pts">${t.pts}</span><button class="icon sm" data-act="tplPts" data-id="${t.id}" data-d="1" ${t.pts >= hi ? 'disabled' : ''} aria-label="More points">+</button></span>`;
   };
   const tplRow = t => `<div class="lrow"><span class="grow small"><b>${esc(t.name)}</b>${t.each ? ' <span title="One each: everyone can do it once">👥</span>' : ''}${t.mode === 'manual' && t.hol?.on?.length ? ` <span title="Goes up by itself for these holidays">${t.hol.on.map(h => HOLIDAYS[h]?.[0] || '').join('')}</span>` : ''}${t.badge ? ` <small class="muted" title="Counts toward this badge theme">🏅 ${esc(t.badge === 'none' ? 'no badge theme' : (TOPIC_LABELS[t.badge] || '').replace(/^\S+\s/, ''))}</small>` : ''}${t.mode === 'weekdays' ? ` <small class="muted">📅 ${esc(daysText(t) || 'no days picked')}</small>` : ''}${dailyOwner(t) ? whoTag(person(t.owner)) : ''}</span>${stepper(t)}<button class="icon sm" data-act="editTpl" data-id="${t.id}" aria-label="Edit ${esc(t.name)}">✏️</button><button class="icon sm" data-act="delTpl" data-id="${t.id}" aria-label="Remove ${esc(t.name)}">🗑️</button></div>`;
@@ -3544,7 +3547,7 @@ function taskMenu(k, id) {
       <div class="row gap wrap" style="margin-top:8px"><button class="btn sm pink" data-act="saveDayTask" data-k="${k}" data-id="${t.id}">Save</button></div>
       <p class="small muted" style="margin:6px 0 0">This changes only this copy on ${esc(fmtShort(k))}. To change it for good, edit it in ⚙️ Setup → Tasks.</p></details>
     <label class="f">Points for this task today</label>
-    <div class="row gap"><span class="stepper"><button class="icon" data-act="dayTaskPts" data-k="${k}" data-id="${t.id}" data-d="-1" ${t.pts <= 1 ? 'disabled' : ''} aria-label="Fewer points">−</button><span class="pts" style="font-size:1.1rem">${t.pts}</span><button class="icon" data-act="dayTaskPts" data-k="${k}" data-id="${t.id}" data-d="1" ${t.kind !== 'special' && t.pts >= (isCooking(t.name, t.cat, S.tasks.find(x => x.id === t.tid)) ? COOK_MAX : MAX_NORMAL) ? 'disabled' : ''} aria-label="More points">+</button></span><span class="small muted">To change it for good, use ⚙️ Setup → Tasks.</span></div>
+    <div class="row gap"><span class="stepper"><button class="icon" data-act="dayTaskPts" data-k="${k}" data-id="${t.id}" data-d="-1" ${t.pts <= 1 ? 'disabled' : ''} aria-label="Fewer points">−</button><span class="pts" style="font-size:1.1rem">${t.pts}</span><button class="icon" data-act="dayTaskPts" data-k="${k}" data-id="${t.id}" data-d="1" ${t.pts >= MAX_NORMAL && t.kind !== 'special' ? 'disabled' : ''} aria-label="More points">+</button></span><span class="small muted">To change it for good, use ⚙️ Setup → Tasks.</span></div>
     <div class="row gap wrap" style="margin-top:12px">
       ${t.who && !daily ? `<button class="btn" data-act="excuseTask" data-k="${k}" data-id="${t.id}">${t.status === 'excused' ? '↩ Un-excuse' : '🙅 Excuse (doesn\'t count)'}</button>` : ''}
       <button class="btn danger" data-act="delTask" data-k="${k}" data-id="${t.id}">Delete</button></div>`);
@@ -3769,7 +3772,7 @@ const opts = (obj, cur) => Object.entries(obj).map(([k, l]) => `<option value="$
 function tplModal(id, mode0) {
   const t = S.tasks.find(x => x.id === id) || { id: '', name: '', pts: isSpecialMode(mode0) ? SPECIAL_DEF : 2, cat: '', mode: MODES[mode0] ? mode0 : 'draw' };
   const cats = [...new Set([...Object.keys(ROOMS), ...S.tasks.map(x => x.cat).filter(Boolean)])];
-  const [lo, hi] = ptsRange(t.mode, t.name, t.cat, t);
+  const [lo, hi] = ptsRange(t.mode);
   openModal(`${sheetHead(t.id ? 'Edit task' : 'New task')}
     <label class="f">Task</label><input id="tp-name" value="${esc(t.name)}" maxlength="60" placeholder="e.g. Clean the balcony" data-input="tpTopic">
     <label class="f">How does it come up?</label><select id="tp-mode" data-change="tpMode" data-was="${t.mode}">${opts(MODES, t.mode)}</select>
@@ -4026,7 +4029,7 @@ const A = {
   openDraw: () => openDraw(),
   drawPresent: d => { ui.draw.present[d.id] = !ui.draw.present[d.id]; renderDraw(); },
   drawAddCustom: () => {
-    const name = val('dc-name').trim(), pts = clamp(int(val('dc-pts'), 1), 1, isCooking(name) ? COOK_MAX : MAX_NORMAL);
+    const name = val('dc-name').trim(), pts = clamp(int(val('dc-pts'), 1), 1, MAX_NORMAL);
     if (!name) return toast('Type the task first');
     ui.draw.custom.push({ id: uid(), name, pts, cat: 'One-off' });
     if ($('#dc-save').checked) S.tasks.push({ id: uid(), name, pts, cat: 'Custom', mode: 'draw' });
@@ -4059,7 +4062,7 @@ const A = {
   asTo: d => { ui.assign.to = d.id; renderAssign(); },
   asKind: d => { ui.assign.kind = d.v; renderAssign(); },
   asAdd: () => {
-    const name = val('as-name').trim(), pts = clamp(int(val('as-pts'), 2), 1, isCooking(name) ? COOK_MAX : MAX_NORMAL);
+    const name = val('as-name').trim(), pts = clamp(int(val('as-pts'), 2), 1, MAX_NORMAL);
     if (!name) return toast('Type the task first');
     ui.assign.custom.push({ id: uid(), name, pts, cat: 'One-off' }); renderAssign();
   },
@@ -4127,8 +4130,8 @@ const A = {
   taskMenu: d => taskMenu(d.k, d.id),
   dayTaskPts: d => {
     const t = findTask(d.k, d.id); if (!t) return;
-    const hi = t.kind === 'special' ? SPECIAL_MAX : isCooking(t.name, t.cat, S.tasks.find(x => x.id === t.tid)) ? COOK_MAX : MAX_NORMAL;
-    const next = clamp(t.pts + int(d.d), 1, hi); if (next === t.pts) { if (hi === COOK_MAX && int(d.d) > 0) toast(`🧑‍🍳 Cooking is at most ${COOK_MAX} pts`); return; }
+    const hi = t.kind === 'special' ? SPECIAL_MAX : MAX_NORMAL;
+    const next = clamp(t.pts + int(d.d), 1, hi); if (next === t.pts) return;
     if (t.kind === 'auto' && t.who && autoLoad(d.k, t.who, t.id) + next > S.settings.cap) toast(`${person(t.who).name} is over the ${S.settings.cap} pts suggested for a day now (that's fine)`);
     const p = person(t.who);
     if (t.status === 'done' && t.review !== 'pending' && p) addPoints(p, next - t.pts); // a tick waiting for a check pays the new amount when approved
@@ -4360,15 +4363,15 @@ const A = {
   editTpl: d => tplModal(d.id, d.mode),
   tplPts: d => {
     const t = S.tasks.find(x => x.id === d.id); if (!t) return;
-    t.pts = clamp(t.pts + int(d.d), ...ptsRange(t.mode, t.name, t.cat, t)); refreshInstances(t); ui.setupOpen.tasks = true; save();
+    t.pts = clamp(t.pts + int(d.d), ...ptsRange(t.mode)); refreshInstances(t); ui.setupOpen.tasks = true; save();
   },
   saveTpl: d => {
     const name = val('tp-name').trim(); if (!name) return toast('Name the task');
-    const bd0 = val('tp-badge'), mode = MODES[val('tp-mode')] ? val('tp-mode') : 'draw', [lo, hi] = ptsRange(mode, name, val('tp-cat').trim(), { badge: bd0 || undefined });
+    const mode = MODES[val('tp-mode')] ? val('tp-mode') : 'draw', [lo, hi] = ptsRange(mode);
     const raw = int(val('tp-pts'), lo), pts = clamp(raw, lo, hi);
     const days = [...document.querySelectorAll('.tp-day:checked')].map(x => int(x.value, 0));
     if (mode === 'weekdays' && !days.length) return toast('Pick at least one day');
-    const clampNote = pts === raw ? '' : isSpecialMode(mode) ? `⭐ Specials are ${lo}–${hi} pts, so it's ${pts}` : hi === COOK_MAX ? `🧑‍🍳 Cooking is at most ${COOK_MAX} pts (unless it's a ⭐ special), so it's ${pts}` : `Everyday tasks go up to ${hi} pts. Make it a ⭐ special for bigger jobs.`;
+    const clampNote = pts === raw ? '' : isSpecialMode(mode) ? `⭐ Specials are ${lo}–${hi} pts, so it's ${pts}` : `Everyday tasks go up to ${hi} pts. Make it a ⭐ special for bigger jobs.`;
     const data = { name, pts, cat: val('tp-cat').trim() || 'Other', mode };
     let t = S.tasks.find(x => x.id === d.id);
     const isNew = !t, now = $('#tp-today')?.value || 'no', owner = routineMode(mode) && person(val('tp-owner')) ? val('tp-owner') : null;
@@ -4684,7 +4687,7 @@ const C = { // change handlers
   drawSel: el => { ui.draw.sel[el.dataset.id] = el.checked; $('#drawsum').innerHTML = drawSummary(); },
   asSel: el => { ui.assign.sel[el.dataset.id] = el.checked; $('#assum').innerHTML = assignSummary(); },
   tpMode: el => {
-    const [lo, hi] = ptsRange(el.value, val('tp-name'), val('tp-cat').trim(), { badge: val('tp-badge') || undefined }), pts = $('#tp-pts');
+    const [lo, hi] = ptsRange(el.value), pts = $('#tp-pts');
     pts.min = lo; pts.max = hi; pts.value = isSpecialMode(el.value) && !isSpecialMode(el.dataset.was || 'draw') ? SPECIAL_DEF : clamp(int(pts.value, lo), lo, hi); $('#tp-range').textContent = `(${lo}–${hi})`;
     el.dataset.was = el.value;
     const w = $('#tp-today-wrap'); if (w) w.hidden = el.value !== 'draw';
@@ -4712,8 +4715,7 @@ const I = { // input handlers
   },
   rwTouch: el => { el.dataset.touched = '1'; I.rwEffort(); },
   gpName: el => { if (ui.give) ui.give.name = el.value; },
-  tpTopic: () => { const o = $('#tp-badge option[value=""]'); if (o) o.textContent = autoTopicText(val('tp-name'), val('tp-cat').trim());
-    const m = $('#tp-mode'), pts = $('#tp-pts'); if (m && pts) { const [lo, hi] = ptsRange(m.value, val('tp-name'), val('tp-cat').trim(), { badge: val('tp-badge') || undefined }); pts.min = lo; pts.max = hi; $('#tp-range').textContent = `(${lo}–${hi})`; } },
+  tpTopic: () => { const o = $('#tp-badge option[value=""]'); if (o) o.textContent = autoTopicText(val('tp-name'), val('tp-cat').trim()); },
   rwEffort: () => { const e = $('#rw-eff'); if (e) e.textContent = effortText(Math.max(1, int(val('rw-c'), 1))); },
 };
 
